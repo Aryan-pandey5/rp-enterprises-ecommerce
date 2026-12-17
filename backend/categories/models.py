@@ -26,6 +26,9 @@ class Category(models.Model):
         db_table = 'store_category'
         verbose_name_plural = "Categories"
         ordering = ['category_type', 'name']
+        indexes = [
+            models.Index(fields=['category_type', 'is_active', 'name'], name='idx_cat_type_active_name'),
+        ]
 
     def __str__(self):
         return f"{self.name} ({self.get_category_type_display()})"

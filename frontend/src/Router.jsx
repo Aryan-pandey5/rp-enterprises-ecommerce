@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 
 // Layouts
@@ -12,40 +12,46 @@ import AdminRoute from './AdminRoute';
 // Shared Components
 import NotFoundPage from './components/NotFoundPage';
 
-// Auth Pages
-import Login from './pages/auth/Login';
-import Signup from './pages/auth/Signup';
-import ForgotPassword from './pages/auth/ForgotPassword';
-import ResetPassword from './pages/auth/ResetPassword';
-import AdminLogin from './pages/auth/AdminLogin';
+// Auth Pages (Lazy-loaded)
+const Login = lazy(() => import('./pages/auth/Login'));
+const Signup = lazy(() => import('./pages/auth/Signup'));
+const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
+const AdminLogin = lazy(() => import('./pages/auth/AdminLogin'));
 
-// Public Storefront & Product Pages
-import Home from './pages/Home';
-import Shop from './pages/Shop';
-import ProductDetail from './pages/ProductDetail';
-import Cart from './pages/Cart';
-import Checkout from './pages/Checkout';
-import OrderSuccess from './pages/OrderSuccess';
-import Contact from './pages/Contact';
-import About from './pages/About';
-import Placeholder from './pages/Placeholder';
+// Public Storefront & Product Pages (Lazy-loaded)
+const Home = lazy(() => import('./pages/Home'));
+const Shop = lazy(() => import('./pages/Shop'));
+const ProductDetail = lazy(() => import('./pages/ProductDetail'));
+const Cart = lazy(() => import('./pages/Cart'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const OrderSuccess = lazy(() => import('./pages/OrderSuccess'));
+const Contact = lazy(() => import('./pages/Contact'));
+const About = lazy(() => import('./pages/About'));
+const Placeholder = lazy(() => import('./pages/Placeholder'));
 
-// Customer Dashboard Pages
-import Profile from './pages/dashboard/Profile';
-import CustomerOrders from './pages/dashboard/Orders';
-import CustomerOrderDetail from './pages/dashboard/OrderDetail';
-import Notifications from './pages/dashboard/Notifications';
+// Customer Dashboard Pages (Lazy-loaded)
+const Profile = lazy(() => import('./pages/dashboard/Profile'));
+const CustomerOrders = lazy(() => import('./pages/dashboard/Orders'));
+const CustomerOrderDetail = lazy(() => import('./pages/dashboard/OrderDetail'));
+const Notifications = lazy(() => import('./pages/dashboard/Notifications'));
 
-// Admin Portal Pages
-import AdminDashboard from './pages/admin/Dashboard';
-import AdminProducts from './pages/admin/Products';
-import AdminCategories from './pages/admin/Categories';
-import AdminCustomers from './pages/admin/Customers';
-import AdminCustomerDetail from './pages/admin/CustomerDetail';
-import StockInventory from './pages/admin/StockInventory';
-import AdminOrders from './pages/admin/Orders';
-import AdminOrderDetail from './pages/admin/OrderDetail';
-import GSMPrices from './pages/admin/GSMPrices';
+// Admin Portal Pages (Lazy-loaded)
+const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
+const AdminProducts = lazy(() => import('./pages/admin/Products'));
+const AdminCategories = lazy(() => import('./pages/admin/Categories'));
+const AdminCustomers = lazy(() => import('./pages/admin/Customers'));
+const AdminCustomerDetail = lazy(() => import('./pages/admin/CustomerDetail'));
+const StockInventory = lazy(() => import('./pages/admin/StockInventory'));
+const AdminOrders = lazy(() => import('./pages/admin/Orders'));
+const AdminOrderDetail = lazy(() => import('./pages/admin/OrderDetail'));
+const GSMPrices = lazy(() => import('./pages/admin/GSMPrices'));
+
+const AdminLoginLoader = () => (
+  <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+    <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+  </div>
+);
 
 // Central application route configuration using createBrowserRouter.
 const router = createBrowserRouter([
@@ -150,7 +156,11 @@ const router = createBrowserRouter([
   // Unprotected Admin Login Route
   {
     path: '/admin/login',
-    element: <AdminLogin />,
+    element: (
+      <Suspense fallback={<AdminLoginLoader />}>
+        <AdminLogin />
+      </Suspense>
+    ),
   },
 
   // Protected Admin Portal Routes (requires staff/admin privileges)

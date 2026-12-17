@@ -54,6 +54,12 @@ class Product(models.Model):
     class Meta:
         db_table = 'store_product'
         ordering = ['name']
+        indexes = [
+            models.Index(fields=['is_active', 'name'], name='idx_prod_active_name'),
+            models.Index(fields=['category', 'is_active', 'name'], name='idx_prod_cat_active_name'),
+            models.Index(fields=['gsm'], name='idx_prod_gsm'),
+            models.Index(fields=['created_at'], name='idx_prod_created'),
+        ]
 
     def __str__(self):
         return f"{self.name} [{self.category.name}]"
@@ -148,6 +154,11 @@ class ProductVariant(models.Model):
     class Meta:
         db_table = 'store_productvariant'
         ordering = ['product', 'price']
+        indexes = [
+            models.Index(fields=['stock'], name='idx_var_stock'),
+            models.Index(fields=['product', 'is_active', 'price'], name='idx_var_prod_active_price'),
+            models.Index(fields=['is_active', 'stock'], name='idx_var_active_stock'),
+        ]
 
     def __str__(self):
         return f"{self.product.name} - {self.variant_name} (₹{self.price})"

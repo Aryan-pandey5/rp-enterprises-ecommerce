@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE_URL } from '../../services/api';
+import { CACHE_KEYS, getCachedData, setCachedData, invalidateOrderCaches } from '../../utils/swrCache';
 import BulkDeleteModal from '../../components/BulkDeleteModal';
 import { useBulkSelection } from '../../hooks/useBulkSelection';
 import { 
@@ -21,8 +22,15 @@ const Orders = () => {
   const { accessToken } = useAuth();
   const { t } = useLanguage();
 
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Filters & Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedStatus, setSelectedStatus] = useState('');
+
+  const ordersCacheKey = `${CACHE_KEYS.ADMIN_ORDERS}:${selectedStatus}:${searchQuery.trim()}`;
+  const initialOrders = getCachedData(CACHE_KEYS.ADMIN_ORDERS + '::');
+
+  const [orders, setOrders] = useState(initialOrders || []);
+  const [loading, setLoading] = useState(!initialOrders);
   const [updatingId, setUpdatingId] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -36,12 +44,11 @@ const Orders = () => {
   const [bulkLoading, setBulkLoading] = useState(false);
   const [bulkError, setBulkError] = useState('');
 
-  // Filters & Search state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedStatus, setSelectedStatus] = useState('');
-
-  const fetchAdminOrders = async () => {
-    setLoading(true);
+  const fetchAdminOrders = async (silent = false) => {
+    const cached = getCachedData(ordersCacheKey);
+    if (!silent && !cached) {
+      setLoading(true);
+    }
     setError('');
     try {
       let url = `${API_BASE_URL}/admin/orders/`;
@@ -61,20 +68,30 @@ const Orders = () => {
       if (!res.ok) throw new Error('Failed to load active orders list.');
       const data = await res.json();
       setOrders(data);
+      setCachedData(ordersCacheKey, data);
     } catch (err) {
       console.error('Error fetching admin orders:', err);
-      setError(err.message || 'Error connecting to server.');
+      if (!cached) {
+        setError(err.message || 'Error connecting to server.');
+      }
     }
     setLoading(false);
   };
 
   useEffect(() => {
     if (accessToken) {
-      fetchAdminOrders();
+      const cached = getCachedData(ordersCacheKey);
+      if (cached) {
+        setOrders(cached);
+        setLoading(false);
+        fetchAdminOrders(true);
+      } else {
+        fetchAdminOrders(false);
+      }
     }
   }, [accessToken, selectedStatus, searchQuery]);
 
-  // Handle inline order status change
+  // Handle inline order status change (updates local state directly from response)
   const handleStatusChange = async (orderId, newStatus) => {
     setUpdatingId(orderId);
     setToast('');
@@ -96,8 +113,16 @@ const Orders = () => {
 
       setToast(data.message || 'Order status updated successfully.');
       setTimeout(() => setToast(''), 4000);
-      
-      fetchAdminOrders();
+      invalidateOrderCaches();
+      if (data.order) {
+        setOrders((prev) => {
+          const next = prev.map((o) => (o.id === orderId ? data.order : o));
+          setCachedData(ordersCacheKey, next);
+          return next;
+        });
+      } else {
+        fetchAdminOrders(true);
+      }
     } catch (err) {
       setError(err.message);
     }
@@ -127,12 +152,18 @@ const Orders = () => {
         throw new Error(data.error || 'Failed to remove order.');
       }
 
+      const removedId = orderToRemove.id;
       setToast(data.message || 'Order removed successfully from active order list.');
       setTimeout(() => setToast(''), 4000);
       setOrderToRemove(null);
       
+      invalidateOrderCaches();
       // Update local state list immediately
-      setOrders((prev) => prev.filter((o) => o.id !== orderToRemove.id));
+      setOrders((prev) => {
+        const next = prev.filter((o) => o.id !== removedId);
+        setCachedData(ordersCacheKey, next);
+        return next;
+      });
     } catch (err) {
       setRemoving(false);
       setError(err.message || 'Error removing order.');
@@ -171,11 +202,17 @@ const Orders = () => {
         throw new Error(data.error || 'Failed to bulk remove orders.');
       }
 
+      const removedSet = new Set(selectedIds);
       setToast(data.message || `${data.deleted_count} order(s) removed successfully.`);
       setTimeout(() => setToast(''), 5000);
       clearSelection();
       setIsBulkModalOpen(false);
-      fetchAdminOrders();
+      invalidateOrderCaches();
+      setOrders((prev) => {
+        const next = prev.filter((o) => !removedSet.has(o.id));
+        setCachedData(ordersCacheKey, next);
+        return next;
+      });
     } catch (err) {
       console.error('Error bulk removing orders:', err);
       setBulkError(err.message);

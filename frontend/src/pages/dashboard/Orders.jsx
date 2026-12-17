@@ -3,20 +3,28 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE_URL } from '../../services/api';
+import { CACHE_KEYS, getCachedData, setCachedData } from '../../utils/swrCache';
 import { Package, FileText, ArrowRight, Calendar, Loader2, AlertCircle } from 'lucide-react';
 
 // Customer Order History Page component
 const Orders = () => {
   const { accessToken } = useAuth();
   const { t } = useLanguage();
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialOrders = getCachedData(CACHE_KEYS.MY_ORDERS);
+  const [orders, setOrders] = useState(initialOrders || []);
+  const [loading, setLoading] = useState(!initialOrders);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const cached = getCachedData(CACHE_KEYS.MY_ORDERS);
+    if (cached) {
+      setOrders(cached);
+      setLoading(false);
+    }
+
     // Fetch customer's placed orders from Django REST API
     const fetchOrderHistory = async () => {
-      setLoading(true);
+      if (!cached) setLoading(true);
       setError('');
       try {
         const res = await fetch(`${API_BASE_URL}/orders/`, {
@@ -28,9 +36,12 @@ const Orders = () => {
 
         const data = await res.json();
         setOrders(data);
+        setCachedData(CACHE_KEYS.MY_ORDERS, data);
       } catch (err) {
         console.error('Error loading orders:', err);
-        setError(err.message);
+        if (!cached) {
+          setError(err.message);
+        }
       }
       setLoading(false);
     };

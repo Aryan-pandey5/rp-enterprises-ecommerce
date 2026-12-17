@@ -16,6 +16,9 @@ class CustomerProfile(models.Model):
 
     class Meta:
         db_table = 'store_customerprofile'
+        indexes = [
+            models.Index(fields=['mobile_number'], name='idx_custprof_mobile'),
+        ]
 
     def __str__(self):
         return f"{self.user.get_full_name() or self.user.username} ({self.mobile_number or 'No Mobile'})"

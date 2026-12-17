@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -36,6 +36,7 @@ const DashboardLayout = ({ children }) => {
     // Fetch unread admin notifications count for staff
     if (accessToken) {
       const fetchAdminUnread = async () => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         try {
           const res = await fetch(`${API_BASE_URL}/notifications/unread-count/?admin=true`, {
             headers: {
@@ -224,7 +225,15 @@ const DashboardLayout = ({ children }) => {
 
       {/* Scrollable Main Content Area (Outlet Container) */}
       <main className="flex-1 h-full overflow-y-auto p-4 sm:p-6 lg:p-8 text-slate-900 dark:text-slate-100">
-        {children || <Outlet />}
+        <Suspense
+          fallback={
+            <div className="min-h-[50vh] flex items-center justify-center">
+              <div className="w-8 h-8 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin"></div>
+            </div>
+          }
+        >
+          {children || <Outlet />}
+        </Suspense>
       </main>
 
     </div>

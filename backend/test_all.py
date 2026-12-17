@@ -3,7 +3,11 @@ import sys
 import django
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+os.environ['RP_TEST_RUNNER'] = '1'
 django.setup()
+
+from django.core.management import call_command
+call_command('migrate', verbosity=0)
 
 import test_auth
 import test_models

@@ -1,10 +1,15 @@
+from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum, Count, Q, Value, DecimalField
 from django.db.models.functions import Coalesce
+import logging
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
 from rest_framework.response import Response
 from rest_framework import status
+from config.cache_utils import invalidate_dashboard_cache
+
+logger = logging.getLogger(__name__)
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate
@@ -38,52 +43,63 @@ def register_api(request):
     Customer Registration API.
     Creates Django User and linked CustomerProfile in an atomic transaction.
     """
-    serializer = RegisterSerializer(data=request.data)
-    if not serializer.is_valid():
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        serializer = RegisterSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    with transaction.atomic():
-        user = serializer.save()
-        refresh = RefreshToken.for_user(user)
+        with transaction.atomic():
+            user = serializer.save()
+            refresh = RefreshToken.for_user(user)
 
-        Notification.objects.create(
-            user=user,
-            is_admin_notification=False,
-            notification_type=Notification.TYPE_SYSTEM,
-            title="Welcome to R.P. Enterprises!",
-            message=f"Welcome {user.first_name}! Your account has been created successfully."
+            Notification.objects.bulk_create([
+                Notification(
+                    user=user,
+                    is_admin_notification=False,
+                    notification_type=Notification.TYPE_SYSTEM,
+                    title="Welcome to R.P. Enterprises!",
+                    message=f"Welcome {user.first_name}! Your account has been created successfully."
+                ),
+                Notification(
+                    user=None,
+                    is_admin_notification=True,
+                    notification_type=Notification.TYPE_SYSTEM,
+                    title="New Customer Registered",
+                    message=f"New customer registered: {user.first_name} ({user.username})."
+                ),
+            ])
+            invalidate_dashboard_cache()
+
+            try:
+                profile = user.profile
+                send_whatsapp_customer_signup_notification(user, profile)
+            except Exception:
+                pass
+
+        return Response({
+            "message": "Registration successful! Welcome to R.P. Enterprises.",
+            "tokens": {
+                "refresh": str(refresh),
+                "access": str(refresh.access_token),
+            },
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "name": user.first_name,
+                "email": user.email,
+                "mobile_number": user.profile.mobile_number,
+                "address": user.profile.address,
+                "is_staff": user.is_staff,
+                "is_superuser": user.is_superuser,
+                "role": "admin" if user.is_staff else "customer"
+            }
+        }, status=status.HTTP_201_CREATED)
+    except Exception as e:
+        logger.error(f"Error in register_api: {e}", exc_info=True)
+        return Response(
+            {"error": "Database service is temporarily unavailable. Please verify the database is active and try again."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE
         )
-
-        Notification.objects.create(
-            user=None,
-            is_admin_notification=True,
-            notification_type=Notification.TYPE_SYSTEM,
-            title="New Customer Registered",
-            message=f"New customer registered: {user.first_name} ({user.username})."
-        )
-
-        try:
-            profile = user.profile
-            send_whatsapp_customer_signup_notification(user, profile)
-        except Exception:
-            pass
-
-    return Response({
-        "message": "Registration successful! Welcome to R.P. Enterprises.",
-        "tokens": {
-            "refresh": str(refresh),
-            "access": str(refresh.access_token),
-        },
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "name": user.first_name,
-            "email": user.email,
-            "mobile_number": user.profile.mobile_number,
-            "address": user.profile.address,
-            "is_staff": user.is_staff
-        }
-    }, status=status.HTTP_201_CREATED)
 
 
 
@@ -94,53 +110,62 @@ def login_api(request):
     Customer Login API.
     Authenticates customer using mobile number (username) and password.
     """
-    mobile_number = request.data.get('mobile_number', '').strip()
-    password = request.data.get('password', '')
+    try:
+        mobile_number = request.data.get('mobile_number', '').strip()
+        password = request.data.get('password', '')
 
-    if not mobile_number or not password:
-        return Response(
-            {"error": "Please provide both mobile number and password."},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    user = authenticate(username=mobile_number, password=password)
-
-    if not user:
-        if not User.objects.filter(username=mobile_number).exists():
+        if not mobile_number or not password:
             return Response(
-                {"error": "Mobile number is not registered. Please register first."},
+                {"error": "Please provide both mobile number and password."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        user = authenticate(username=mobile_number, password=password)
+
+        if not user:
+            if not User.objects.filter(username=mobile_number).exists():
+                return Response(
+                    {"error": "Mobile number is not registered. Please register first."},
+                    status=status.HTTP_401_UNAUTHORIZED
+                )
+            return Response(
+                {"error": "Incorrect password. Please try again."},
                 status=status.HTTP_401_UNAUTHORIZED
             )
+
+        refresh = RefreshToken.for_user(user)
+        try:
+            profile = user.profile
+            mobile = profile.mobile_number
+            address = profile.address
+        except CustomerProfile.DoesNotExist:
+            mobile = user.username
+            address = ""
+
+        return Response({
+            "message": "Login successful.",
+            "tokens": {
+                "refresh": str(refresh),
+                "access": str(refresh.access_token),
+            },
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "name": user.first_name or user.username,
+                "email": user.email,
+                "mobile_number": mobile,
+                "address": address,
+                "is_staff": user.is_staff,
+                "is_superuser": user.is_superuser,
+                "role": "admin" if user.is_staff else "customer"
+            }
+        }, status=status.HTTP_200_OK)
+    except Exception as e:
+        logger.error(f"Error in login_api: {e}", exc_info=True)
         return Response(
-            {"error": "Incorrect password. Please try again."},
-            status=status.HTTP_401_UNAUTHORIZED
+            {"error": "Database service is temporarily unavailable. Please verify the database is active and try again."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE
         )
-
-    refresh = RefreshToken.for_user(user)
-    try:
-        profile = user.profile
-        mobile = profile.mobile_number
-        address = profile.address
-    except CustomerProfile.DoesNotExist:
-        mobile = user.username
-        address = ""
-
-    return Response({
-        "message": "Login successful.",
-        "tokens": {
-            "refresh": str(refresh),
-            "access": str(refresh.access_token),
-        },
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "name": user.first_name or user.username,
-            "email": user.email,
-            "mobile_number": mobile,
-            "address": address,
-            "is_staff": user.is_staff
-        }
-    }, status=status.HTTP_200_OK)
 
 
 
@@ -152,49 +177,56 @@ def admin_login_api(request):
     Authenticates administrative staff/superuser using username and password.
     Verifies staff status (is_staff=True). Non-staff users are rejected.
     """
-    serializer = AdminLoginSerializer(data=request.data)
-    if not serializer.is_valid():
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        serializer = AdminLoginSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    username = serializer.validated_data['username']
-    password = serializer.validated_data['password']
+        username = serializer.validated_data['username']
+        password = serializer.validated_data['password']
 
-    user = authenticate(username=username, password=password)
+        user = authenticate(username=username, password=password)
 
-    if not user:
-        if not User.objects.filter(username=username).exists():
+        if not user:
+            if not User.objects.filter(username=username).exists():
+                return Response(
+                    {"error": "Invalid administrator username."},
+                    status=status.HTTP_401_UNAUTHORIZED
+                )
             return Response(
-                {"error": "Invalid administrator username."},
+                {"error": "Incorrect administrator password."},
                 status=status.HTTP_401_UNAUTHORIZED
             )
+
+        if not user.is_staff:
+            return Response(
+                {"error": "Access Denied: You do not have administrator access permissions."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        refresh = RefreshToken.for_user(user)
+
+        return Response({
+            "message": "Administrator login successful.",
+            "tokens": {
+                "refresh": str(refresh),
+                "access": str(refresh.access_token),
+            },
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "name": user.first_name or user.username,
+                "is_staff": user.is_staff,
+                "is_superuser": user.is_superuser,
+                "role": "admin"
+            }
+        }, status=status.HTTP_200_OK)
+    except Exception as e:
+        logger.error(f"Error in admin_login_api: {e}", exc_info=True)
         return Response(
-            {"error": "Incorrect administrator password."},
-            status=status.HTTP_401_UNAUTHORIZED
+            {"error": "Database service is temporarily unavailable. Please verify the database is active and try again."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE
         )
-
-    if not user.is_staff:
-        return Response(
-            {"error": "Access Denied: You do not have administrator access permissions."},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    refresh = RefreshToken.for_user(user)
-
-    return Response({
-        "message": "Administrator login successful.",
-        "tokens": {
-            "refresh": str(refresh),
-            "access": str(refresh.access_token),
-        },
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "name": user.first_name or user.username,
-            "is_staff": user.is_staff,
-            "is_superuser": user.is_superuser,
-            "role": "admin"
-        }
-    }, status=status.HTTP_200_OK)
 
 
 @api_view(['GET', 'PUT', 'PATCH'])
@@ -275,7 +307,7 @@ def admin_customers_api(request):
         sort_by = request.GET.get('sort', 'date_joined').strip()
         order_dir = request.GET.get('order', 'desc').strip().lower()
 
-        queryset = User.objects.filter(is_staff=False).annotate(
+        queryset = User.objects.filter(is_staff=False).select_related('profile').annotate(
             annotated_orders=Count('orders', filter=~Q(orders__status=Order.STATUS_CANCELLED), distinct=True),
             annotated_purchase=Coalesce(
                 Sum('orders__total_amount', filter=~Q(orders__status=Order.STATUS_CANCELLED)),
@@ -311,6 +343,7 @@ def admin_customers_api(request):
 
         name = serializer.validated_data['name']
         mobile_number = serializer.validated_data['mobile_number']
+        email = serializer.validated_data.get('email', '')
         address = serializer.validated_data['address']
         password = serializer.validated_data['password']
 
@@ -319,6 +352,7 @@ def admin_customers_api(request):
 
         user = User.objects.create_user(
             username=mobile_number,
+            email=email,
             first_name=name,
             password=password
         )
@@ -348,17 +382,32 @@ def admin_customer_detail_api(request, pk):
     Retrieves detailed customer profile, order metrics, and historical order list for Admin.
     """
     try:
-        customer = User.objects.get(pk=pk, is_staff=False)
+        customer = (
+            User.objects.filter(pk=pk, is_staff=False)
+            .select_related('profile')
+            .annotate(
+                annotated_orders=Count('orders', filter=~Q(orders__status=Order.STATUS_CANCELLED), distinct=True),
+                annotated_purchase=Coalesce(
+                    Sum('orders__total_amount', filter=~Q(orders__status=Order.STATUS_CANCELLED)),
+                    Value(0.00),
+                    output_field=DecimalField()
+                )
+            )
+            .get()
+        )
     except User.DoesNotExist:
         return Response({"error": "Customer not found."}, status=status.HTTP_404_NOT_FOUND)
 
     customer_serializer = AdminCustomerSerializer(customer)
-    orders_qs = Order.objects.filter(user=customer).order_by('-created_at')
+    orders_qs = Order.objects.filter(user=customer).select_related('user').prefetch_related('items__product', 'items__variant').order_by('-created_at')
     orders_serializer = OrderSerializer(orders_qs, many=True, context={'request': request})
 
-    valid_orders = orders_qs.exclude(status=Order.STATUS_CANCELLED)
-    total_orders_count = valid_orders.count()
-    total_purchase_sum = sum(float(o.total_amount) for o in valid_orders)
+    stats_agg = orders_qs.exclude(status=Order.STATUS_CANCELLED).aggregate(
+        total_orders=Count('id'),
+        total_purchase=Coalesce(Sum('total_amount'), Decimal('0.00')),
+    )
+    total_orders_count = stats_agg['total_orders'] or 0
+    total_purchase_sum = float(stats_agg['total_purchase'] or Decimal('0.00'))
     avg_order_value = round(total_purchase_sum / total_orders_count, 2) if total_orders_count > 0 else 0.0
 
     return Response({
@@ -387,6 +436,7 @@ def admin_customer_delete_api(request, pk):
     customer_name = customer.first_name or customer.username
 
     customer.delete()
+    invalidate_dashboard_cache()
 
     return Response({
         "message": f"Customer '{customer_name}' account deleted successfully. {orders_count} historical order records preserved in system database.",
@@ -405,19 +455,18 @@ def admin_customers_bulk_delete_api(request):
     if not isinstance(ids, list) or not ids:
         return Response({"error": "No customer IDs provided for bulk deletion."}, status=status.HTTP_400_BAD_REQUEST)
 
-    deleted_count = 0
-    failed_count = 0
-    failed_items = []
+    with transaction.atomic():
+        found_ids = set(User.objects.filter(pk__in=ids, is_staff=False).values_list('pk', flat=True))
+        failed_items = [
+            {"id": uid, "reason": "Customer account not found or is a staff account."}
+            for uid in ids if uid not in found_ids
+        ]
+        deleted_count = len(found_ids)
+        if found_ids:
+            User.objects.filter(pk__in=found_ids).delete()
+            invalidate_dashboard_cache()
 
-    for uid in ids:
-        try:
-            customer = User.objects.get(pk=uid, is_staff=False)
-            customer.delete()
-            deleted_count += 1
-        except User.DoesNotExist:
-            failed_count += 1
-            failed_items.append({"id": uid, "reason": "Customer account not found or is a staff account."})
-
+    failed_count = len(failed_items)
     msg = f"{deleted_count} customer account(s) deleted successfully."
     if failed_count > 0:
         msg += f" {failed_count} customer account(s) could not be deleted."

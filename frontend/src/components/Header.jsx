@@ -30,8 +30,8 @@ const Header = () => {
 
   const { user, isAuthenticated, accessToken, logout } = useAuth();
   const { itemCount } = useCart();
-  const { theme, toggleTheme, isDark } = useTheme();
-  const { language, setLanguage, toggleLanguage, t, isHindi } = useLanguage();
+  const { toggleTheme, isDark } = useTheme();
+  const { language, setLanguage, t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -39,6 +39,7 @@ const Header = () => {
     // Fetch unread notification count for authenticated customer
     if (isAuthenticated && accessToken) {
       const fetchUnread = async () => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         try {
           const res = await fetch(
             `${API_BASE_URL}/notifications/unread-count/`,
@@ -62,6 +63,20 @@ const Header = () => {
       return () => clearInterval(interval);
     }
   }, [isAuthenticated, accessToken, location.pathname]);
+
+  // Click outside to close dropdowns for mobile/touch support
+  useEffect(() => {
+    const handleDocumentClick = (e) => {
+      if (!e.target.closest('.user-dropdown-container')) {
+        setUserDropdown(false);
+      }
+      if (!e.target.closest('.lang-dropdown-container')) {
+        setLangDropdown(false);
+      }
+    };
+    document.addEventListener('click', handleDocumentClick);
+    return () => document.removeEventListener('click', handleDocumentClick);
+  }, []);
 
   // Main Navigation links list using translation keys
   const navLinks = [
@@ -130,7 +145,7 @@ const Header = () => {
           {/* Auth State, Cart, Language, Theme Toggle & User Menu (Desktop) */}
           <div className="hidden md:flex items-center space-x-2 lg:space-x-3">
             {/* Global Language Selector Button */}
-            <div className="relative">
+            <div className="relative lang-dropdown-container">
               <button
                 onClick={() => setLangDropdown(!langDropdown)}
                 className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition-all cursor-pointer"
@@ -226,7 +241,7 @@ const Header = () => {
             )}
 
             {isAuthenticated ? (
-              <div className="relative">
+              <div className="relative user-dropdown-container">
                 <button
                   onClick={() => setUserDropdown(!userDropdown)}
                   className="flex items-center space-x-2.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-300 px-3.5 py-2 rounded-xl text-sm font-bold border border-emerald-200/80 dark:border-emerald-800 transition-all cursor-pointer"

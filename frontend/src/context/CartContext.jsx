@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { useAuth } from './AuthContext';
-import { API_BASE_URL } from '../services/api';
+import { API_BASE_URL, safeParseResponse } from '../services/api';
 
 const CartContext = createContext(null);
 
@@ -20,8 +20,8 @@ export const CartProvider = ({ children }) => {
           'Content-Type': 'application/json',
         },
       });
-      if (res.ok) {
-        const data = await res.json();
+      const { ok, data } = await safeParseResponse(res);
+      if (ok && data) {
         setCart(data);
       }
     } catch (err) {
@@ -57,9 +57,9 @@ export const CartProvider = ({ children }) => {
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to add item to cart.');
+      const { ok, data, error } = await safeParseResponse(res);
+      if (!ok) {
+        throw new Error(data?.error || error || 'Failed to add item to cart.');
       }
 
       setCart(data.cart);
@@ -83,8 +83,8 @@ export const CartProvider = ({ children }) => {
         body: JSON.stringify({ quantity }),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update quantity.');
+      const { ok, data, error } = await safeParseResponse(res);
+      if (!ok) throw new Error(data?.error || error || 'Failed to update quantity.');
 
       setCart(data.cart);
       return { success: true };
@@ -105,8 +105,8 @@ export const CartProvider = ({ children }) => {
         },
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to remove item.');
+      const { ok, data, error } = await safeParseResponse(res);
+      if (!ok) throw new Error(data?.error || error || 'Failed to remove item.');
 
       setCart(data.cart);
       return { success: true };
@@ -125,8 +125,8 @@ export const CartProvider = ({ children }) => {
           'Authorization': `Bearer ${accessToken}`,
         },
       });
-      if (res.ok) {
-        const data = await res.json();
+      const { ok, data } = await safeParseResponse(res);
+      if (ok && data?.cart) {
         setCart(data.cart);
       }
     } catch (err) {

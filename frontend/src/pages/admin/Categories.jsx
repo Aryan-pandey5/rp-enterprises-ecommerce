@@ -2,6 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE_URL } from '../../services/api';
+import {
+  CACHE_KEYS,
+  getCachedData,
+  setCachedData,
+  invalidateCategoryCaches,
+} from '../../utils/swrCache';
 import CategoryFormModal from '../../components/CategoryFormModal';
 import BulkDeleteModal from '../../components/BulkDeleteModal';
 import { useBulkSelection } from '../../hooks/useBulkSelection';
@@ -12,8 +18,9 @@ const Categories = () => {
   const { accessToken } = useAuth();
   const { t } = useLanguage();
 
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialCategories = getCachedData(CACHE_KEYS.ADMIN_CATEGORIES);
+  const [categories, setCategories] = useState(initialCategories || []);
+  const [loading, setLoading] = useState(!initialCategories);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
 
@@ -32,8 +39,10 @@ const Categories = () => {
   const [bulkError, setBulkError] = useState('');
 
   // Fetch all categories from API
-  const fetchCategories = async () => {
-    setLoading(true);
+  const fetchCategories = async (silent = false) => {
+    if (!silent && !getCachedData(CACHE_KEYS.ADMIN_CATEGORIES)) {
+      setLoading(true);
+    }
     setError('');
     try {
       const res = await fetch(`${API_BASE_URL}/categories/`, {
@@ -45,16 +54,26 @@ const Categories = () => {
       if (!res.ok) throw new Error('Failed to load categories.');
       const data = await res.json();
       setCategories(data);
+      setCachedData(CACHE_KEYS.ADMIN_CATEGORIES, data);
     } catch (err) {
       console.error('Error fetching categories:', err);
-      setError(err.message);
+      if (!getCachedData(CACHE_KEYS.ADMIN_CATEGORIES)) {
+        setError(err.message);
+      }
     }
     setLoading(false);
   };
 
   useEffect(() => {
     if (accessToken) {
-      fetchCategories();
+      const cached = getCachedData(CACHE_KEYS.ADMIN_CATEGORIES);
+      if (cached) {
+        setCategories(cached);
+        setLoading(false);
+        fetchCategories(true);
+      } else {
+        fetchCategories(false);
+      }
     }
   }, [accessToken]);
 
@@ -74,7 +93,18 @@ const Categories = () => {
   const handleCategorySaved = (savedCategory, isEdit) => {
     setToast(isEdit ? `Category '${savedCategory.name}' updated successfully.` : `Category '${savedCategory.name}' created successfully.`);
     setTimeout(() => setToast(''), 4000);
-    fetchCategories();
+    invalidateCategoryCaches();
+    if (savedCategory && savedCategory.id) {
+      setCategories((prev) => {
+        const next = isEdit
+          ? prev.map((c) => (c.id === savedCategory.id ? savedCategory : c))
+          : [...prev, savedCategory];
+        setCachedData(CACHE_KEYS.ADMIN_CATEGORIES, next);
+        return next;
+      });
+    } else {
+      fetchCategories(true);
+    }
   };
 
   // Confirm and execute Category Deletion (DELETE /api/categories/<id>/)
@@ -98,8 +128,14 @@ const Categories = () => {
         throw new Error(data.error || 'Failed to delete category.');
       }
 
-      // Success: Remove deleted category from local React state
-      setCategories((prev) => prev.filter((c) => c.id !== categoryToDelete.id));
+      // Success: Remove deleted category from local React state & invalidate cache
+      const deletedId = categoryToDelete.id;
+      invalidateCategoryCaches();
+      setCategories((prev) => {
+        const next = prev.filter((c) => c.id !== deletedId);
+        setCachedData(CACHE_KEYS.ADMIN_CATEGORIES, next);
+        return next;
+      });
       setToast(data.message || `Category '${categoryToDelete.name}' deleted successfully.`);
       setTimeout(() => setToast(''), 4000);
       setCategoryToDelete(null);
@@ -143,11 +179,12 @@ const Categories = () => {
         throw new Error(data.error || 'Failed to bulk delete categories.');
       }
 
+      invalidateCategoryCaches();
       setToast(data.message || `${data.deleted_count} category(ies) deleted successfully.`);
       setTimeout(() => setToast(''), 5000);
       clearSelection();
       setIsBulkModalOpen(false);
-      fetchCategories();
+      fetchCategories(true);
     } catch (err) {
       console.error('Error bulk deleting categories:', err);
       setBulkError(err.message);

@@ -34,6 +34,10 @@ class Notification(models.Model):
     class Meta:
         db_table = 'store_notification'
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['is_admin_notification', 'is_read', '-created_at'], name='idx_notif_admin_read_cr'),
+            models.Index(fields=['user', 'is_admin_notification', 'is_read', '-created_at'], name='idx_notif_user_read_cr'),
+        ]
 
     def __str__(self):
         target = "Admin" if self.is_admin_notification else (self.user.username if self.user else "Global")

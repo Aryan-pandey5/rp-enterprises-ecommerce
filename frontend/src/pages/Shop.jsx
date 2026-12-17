@@ -2,12 +2,17 @@ import React, { useState, useEffect } from 'react';
 import ProductCard from '../components/ProductCard';
 import { API_BASE_URL } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+import { CACHE_KEYS, getCachedData, setCachedData } from '../utils/swrCache';
 import { Package, Search, Layers, X, Loader2, ArrowUpDown } from 'lucide-react';
 
 const Shop = ({ section = 'ALL' }) => {
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const prodCacheKey = `${CACHE_KEYS.SHOP_PRODUCTS}:${section}`;
+  const initialCategories = getCachedData(CACHE_KEYS.SHOP_CATEGORIES);
+  const initialProducts = getCachedData(prodCacheKey);
+
+  const [products, setProducts] = useState(initialProducts || []);
+  const [categories, setCategories] = useState(initialCategories || []);
+  const [loading, setLoading] = useState(!initialProducts);
   const [error, setError] = useState('');
   const { t } = useLanguage();
 
@@ -17,36 +22,50 @@ const Shop = ({ section = 'ALL' }) => {
   const [sortBy, setSortBy] = useState('DEFAULT');
 
   useEffect(() => {
+    const cachedCats = getCachedData(CACHE_KEYS.SHOP_CATEGORIES);
+    const cachedProds = getCachedData(prodCacheKey);
+    if (cachedCats) setCategories(cachedCats);
+    if (cachedProds) {
+      setProducts(cachedProds);
+      setLoading(false);
+    }
+
     const fetchData = async () => {
-      setLoading(true);
+      if (!cachedProds) setLoading(true);
       setError('');
       try {
-        // Fetch categories
-        const catRes = await fetch(`${API_BASE_URL}/categories/`);
+        let url = `${API_BASE_URL}/products/`;
+        if (section !== 'ALL') {
+          url += `?section=${section}`;
+        }
+
+        const [catRes, prodRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/categories/`),
+          fetch(url),
+        ]);
+
         if (catRes.ok) {
           const catData = await catRes.json();
           setCategories(catData);
+          setCachedData(CACHE_KEYS.SHOP_CATEGORIES, catData);
         }
 
-        // Fetch products
-        let url = `${API_BASE_URL}/products/`;
-        if (section !== 'ALL') {
-          url += `?category_type=${section}`;
-        }
-        const prodRes = await fetch(url);
         if (!prodRes.ok) throw new Error('Failed to load products from API.');
         
         const prodData = await prodRes.json();
         setProducts(prodData);
+        setCachedData(prodCacheKey, prodData);
       } catch (err) {
         console.error('Error loading product listing:', err);
-        setError('Unable to load products. Please check if the Django backend is running.');
+        if (!cachedProds) {
+          setError('Unable to load products. Please check if the Django backend is running.');
+        }
       }
       setLoading(false);
     };
 
     fetchData();
-  }, [section]);
+  }, [section, prodCacheKey]);
 
   // Filter categories relevant to section
   const availableCategories = categories.filter((cat) => {
@@ -78,11 +97,16 @@ const Shop = ({ section = 'ALL' }) => {
     return true;
   });
 
+  const getProductPrice = (p) => {
+    const val = p.calculated_price || p.price || p.base_price || (p.variants?.[0]?.price) || 0;
+    return parseFloat(val) || 0;
+  };
+
   // Apply Sorting
   if (sortBy === 'PRICE_LOW_HIGH') {
-    filteredProducts.sort((a, b) => parseFloat(a.base_price) - parseFloat(b.base_price));
+    filteredProducts.sort((a, b) => getProductPrice(a) - getProductPrice(b));
   } else if (sortBy === 'PRICE_HIGH_LOW') {
-    filteredProducts.sort((a, b) => parseFloat(b.base_price) - parseFloat(a.base_price));
+    filteredProducts.sort((a, b) => getProductPrice(b) - getProductPrice(a));
   } else if (sortBy === 'NEWEST') {
     filteredProducts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   }

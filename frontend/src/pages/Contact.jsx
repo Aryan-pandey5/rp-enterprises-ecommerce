@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Phone, Mail, MapPin, Building2, ShieldCheck, Award, HeartHandshake } from 'lucide-react';
+import { User, Building2, ShieldCheck, Award, HeartHandshake } from 'lucide-react';
 import ContactCard from '../components/ContactCard';
 import founderImg from '../assets/founder.jpg';
 import { useLanguage } from '../context/LanguageContext';

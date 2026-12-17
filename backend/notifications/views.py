@@ -1,8 +1,10 @@
+from django.db.models import Q
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from rest_framework.response import Response
 from rest_framework import status
 
+from config.cache_utils import invalidate_dashboard_cache
 from .models import Notification
 from .serializers import NotificationSerializer
 from .whatsapp import get_whatsapp_status, send_admin_whatsapp
@@ -28,7 +30,7 @@ def notification_list_api(request):
     if unread_only:
         queryset = queryset.filter(is_read=False)
 
-    notifications = queryset.order_by('-created_at')
+    notifications = queryset.select_related('order').order_by('-created_at')
     serializer = NotificationSerializer(notifications, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -60,14 +62,18 @@ def notification_mark_read_api(request, pk):
     """
     try:
         if request.user.is_staff:
-            notification = Notification.objects.get(pk=pk)
+            notification = Notification.objects.filter(Q(pk=pk) & (Q(is_admin_notification=True) | Q(user=request.user))).first()
+            if not notification:
+                raise Notification.DoesNotExist
         else:
             notification = Notification.objects.get(pk=pk, user=request.user)
     except Notification.DoesNotExist:
         return Response({"error": "Notification not found."}, status=status.HTTP_404_NOT_FOUND)
 
     notification.is_read = True
-    notification.save()
+    notification.save(update_fields=['is_read'])
+    if notification.is_admin_notification:
+        invalidate_dashboard_cache()
 
     serializer = NotificationSerializer(notification)
     return Response({
@@ -88,6 +94,7 @@ def notification_mark_all_read_api(request):
         if not request.user.is_staff:
             return Response({"error": "Administrator credentials required."}, status=status.HTTP_403_FORBIDDEN)
         updated_count = Notification.objects.filter(is_admin_notification=True, is_read=False).update(is_read=True)
+        invalidate_dashboard_cache()
     else:
         updated_count = Notification.objects.filter(user=request.user, is_admin_notification=False, is_read=False).update(is_read=True)
 

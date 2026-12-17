@@ -55,7 +55,11 @@ const AdminLogin = () => {
       navigate('/admin/dashboard', { replace: true });
     } catch (err) {
       console.error('Admin login error:', err);
-      setError(err.message);
+      let msg = err.message || 'Admin authentication failed.';
+      if (msg.includes('<!doctype') || msg.includes('Unexpected token') || msg.includes('JSON')) {
+        msg = 'Server connection error: The backend database or service is temporarily unavailable. Please try again in a few seconds.';
+      }
+      setError(msg);
     } finally {
       setLoading(false);
     }

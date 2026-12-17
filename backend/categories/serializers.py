@@ -11,6 +11,8 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'category_type', 'category_type_display', 'description', 'is_active', 'products_count', 'created_at', 'updated_at']
 
     def get_products_count(self, obj):
+        if hasattr(obj, 'annotated_products_count'):
+            return obj.annotated_products_count
         return obj.products.count()
 
     def validate_name(self, value):

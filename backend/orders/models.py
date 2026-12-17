@@ -35,6 +35,10 @@ class CartItem(models.Model):
     class Meta:
         db_table = 'store_cartitem'
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['cart', 'created_at'], name='idx_cartitem_cart_created'),
+            models.Index(fields=['cart', 'product', 'variant'], name='idx_cartitem_lookup'),
+        ]
 
     def __str__(self):
         var_text = f" ({self.variant.variant_name})" if self.variant else (f" ({self.gsm} GSM)" if self.gsm else "")
@@ -79,6 +83,14 @@ class Order(models.Model):
     class Meta:
         db_table = 'store_order'
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['is_removed_by_admin', 'status', '-created_at'], name='idx_ord_admin_stat_created'),
+            models.Index(fields=['is_removed_by_admin', '-created_at'], name='idx_ord_admin_created'),
+            models.Index(fields=['user', '-created_at'], name='idx_ord_user_created'),
+            models.Index(fields=['user', 'status'], name='idx_ord_user_status'),
+            models.Index(fields=['status', 'created_at'], name='idx_ord_status_created'),
+            models.Index(fields=['customer_mobile'], name='idx_ord_cust_mobile'),
+        ]
 
     def __str__(self):
         user_str = self.user.username if self.user else "Deleted User"
@@ -110,6 +122,9 @@ class OrderItem(models.Model):
 
     class Meta:
         db_table = 'store_orderitem'
+        indexes = [
+            models.Index(fields=['order', 'product'], name='idx_orditem_order_prod'),
+        ]
 
     def __str__(self):
         return f"{self.product_name} x {self.quantity} (Order #{self.order.order_number})"

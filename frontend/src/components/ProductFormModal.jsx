@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { X, PackagePlus, Plus, Trash2, Image as ImageIcon, AlertCircle, Layers, Calculator } from 'lucide-react';
+import { X, PackagePlus, Plus, Trash2, Image as ImageIcon, AlertCircle, Calculator, Zap, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
 import { API_BASE_URL, getMediaUrl } from '../services/api';
+import { compressImage, formatFileSize } from '../utils/imageCompressor';
 
 // Supported fixed GSM choices for Raw Material products
 const FIXED_GSM_CHOICES = [80, 90, 100, 120, 140];
 
 const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProductSaved }) => {
   const { accessToken } = useAuth();
-  const { t } = useLanguage();
   
   const [formData, setFormData] = useState({
     name: '',
@@ -26,6 +25,8 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
   const [imagePreview, setImagePreview] = useState(null);
   const [imgPreviewError, setImgPreviewError] = useState(false);
   const [removeImage, setRemoveImage] = useState(false);
+  const [compressing, setCompressing] = useState(false);
+  const [compressionInfo, setCompressionInfo] = useState(null);
 
   // Global GSM Prices table for live calculation preview
   const [globalGsmPrices, setGlobalGsmPrices] = useState([]);
@@ -73,6 +74,7 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
       setImgPreviewError(false);
       setImageFile(null);
       setRemoveImage(false);
+      setCompressionInfo(null);
       setVariants(productToEdit.variants?.length ? productToEdit.variants : []);
     } else {
       setFormData({
@@ -89,6 +91,7 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
       setImgPreviewError(false);
       setImageFile(null);
       setRemoveImage(false);
+      setCompressionInfo(null);
       setVariants([
         { variant_name: 'Standard - 100 Pcs/Bori', unit_packing: '100 pcs/bori', price: '450.00', stock: 50, is_active: true }
       ]);
@@ -109,25 +112,51 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
     ? (currentGsmRate * weightNum).toFixed(2) 
     : null;
 
-  const handleImageChange = (e) => {
+  const handleImageChange = async (e) => {
     const file = e.target.files[0];
     if (file) {
       if (!file.type.startsWith('image/')) {
         setError('Please select a valid image file (JPG, PNG, WEBP).');
         return;
       }
-      if (file.size > 5 * 1024 * 1024) {
-        setError('Image file size must be 5MB or smaller.');
+      if (file.size > 20 * 1024 * 1024) {
+        setError('Image file size must be 20MB or smaller.');
         return;
       }
-      if (imagePreview && imagePreview.startsWith('blob:')) {
-        URL.revokeObjectURL(imagePreview);
-      }
-      setImageFile(file);
-      setImagePreview(URL.createObjectURL(file));
-      setImgPreviewError(false);
-      setRemoveImage(false);
+
+      setCompressing(true);
       setError('');
+
+      try {
+        // Automatically compress & resize on client before upload
+        const result = await compressImage(file, { maxWidth: 1200, maxHeight: 1200, quality: 0.82 });
+        const finalFile = result.file || file;
+
+        if (imagePreview && imagePreview.startsWith('blob:')) {
+          URL.revokeObjectURL(imagePreview);
+        }
+
+        setImageFile(finalFile);
+        setImagePreview(URL.createObjectURL(finalFile));
+        setImgPreviewError(false);
+        setRemoveImage(false);
+
+        if (result.compressed) {
+          setCompressionInfo({
+            original: formatFileSize(result.originalSize),
+            compressed: formatFileSize(result.compressedSize),
+            ratio: result.ratio,
+          });
+        } else {
+          setCompressionInfo(null);
+        }
+      } catch (err) {
+        console.warn('Image compression fallback:', err);
+        setImageFile(file);
+        setImagePreview(URL.createObjectURL(file));
+      } finally {
+        setCompressing(false);
+      }
     }
   };
 
@@ -139,6 +168,7 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
     setImagePreview(null);
     setImgPreviewError(false);
     setRemoveImage(true);
+    setCompressionInfo(null);
   };
 
   const handleAddVariant = () => {
@@ -419,8 +449,8 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
                   onChange={handleImageChange}
                   className="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 dark:file:bg-emerald-950 dark:file:text-emerald-300 cursor-pointer"
                 />
-                <div className="flex items-center justify-between">
-                  <p className="text-slate-400">JPG, PNG or WEBP up to 5MB.</p>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                  <p className="text-slate-400">JPG, PNG or WEBP (auto-compressed for fast loading).</p>
                   {imagePreview && (
                     <button
                       type="button"
@@ -432,6 +462,18 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
                     </button>
                   )}
                 </div>
+                {compressing && (
+                  <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-600 animate-pulse">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Compressing & optimizing image for high-speed delivery...</span>
+                  </div>
+                )}
+                {compressionInfo && !compressing && (
+                  <div className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg">
+                    <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>Fast Speed Optimized: {compressionInfo.original} → {compressionInfo.compressed} ({compressionInfo.ratio}% smaller file)</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

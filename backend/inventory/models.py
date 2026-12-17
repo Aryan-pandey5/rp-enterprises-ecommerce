@@ -31,6 +31,10 @@ class StockHistory(models.Model):
     class Meta:
         db_table = 'store_stockhistory'
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['variant', '-created_at'], name='idx_stockhist_var_created'),
+            models.Index(fields=['reason', '-created_at'], name='idx_stockhist_reason_cr'),
+        ]
 
     def __str__(self):
         return f"{self.variant.variant_name}: {self.previous_stock} -> {self.new_stock} ({self.get_reason_display()})"

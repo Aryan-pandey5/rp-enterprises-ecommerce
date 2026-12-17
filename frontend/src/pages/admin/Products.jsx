@@ -2,6 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE_URL, getMediaUrl } from '../../services/api';
+import {
+  CACHE_KEYS,
+  getCachedData,
+  setCachedData,
+  invalidateProductCaches,
+  invalidateCategoryCaches,
+} from '../../utils/swrCache';
 import ProductFormModal from '../../components/ProductFormModal';
 import CategoryFormModal from '../../components/CategoryFormModal';
 import BulkDeleteModal from '../../components/BulkDeleteModal';
@@ -26,9 +33,11 @@ const Products = () => {
   const { accessToken } = useAuth();
   const { t } = useLanguage();
   
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialProducts = getCachedData(CACHE_KEYS.ADMIN_PRODUCTS);
+  const initialCategories = getCachedData(CACHE_KEYS.ADMIN_CATEGORIES);
+  const [products, setProducts] = useState(initialProducts || []);
+  const [categories, setCategories] = useState(initialCategories || []);
+  const [loading, setLoading] = useState(!initialProducts);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('ALL');
 
@@ -62,21 +71,26 @@ const Products = () => {
       if (res.ok) {
         const data = await res.json();
         setCategories(data);
+        setCachedData(CACHE_KEYS.ADMIN_CATEGORIES, data);
       }
     } catch (err) {
       console.warn('Error fetching categories:', err);
     }
   };
 
-  const fetchProducts = async () => {
-    setLoading(true);
+  const fetchProducts = async (silent = false) => {
+    if (!silent && !getCachedData(CACHE_KEYS.ADMIN_PRODUCTS)) {
+      setLoading(true);
+    }
     try {
       const res = await fetch(`${API_BASE_URL}/products/?include_inactive=true`, {
         headers: { 'Authorization': `Bearer ${accessToken}` },
       });
       if (res.ok) {
         const data = await res.json();
-        setProducts(Array.isArray(data) ? data : (data.results || []));
+        const list = Array.isArray(data) ? data : (data.results || []);
+        setProducts(list);
+        setCachedData(CACHE_KEYS.ADMIN_PRODUCTS, list);
       }
     } catch (err) {
       console.warn('Error fetching products:', err);
@@ -85,8 +99,17 @@ const Products = () => {
   };
 
   useEffect(() => {
+    const cachedProds = getCachedData(CACHE_KEYS.ADMIN_PRODUCTS);
+    const cachedCats = getCachedData(CACHE_KEYS.ADMIN_CATEGORIES);
+    if (cachedCats) setCategories(cachedCats);
+    if (cachedProds) {
+      setProducts(cachedProds);
+      setLoading(false);
+      fetchProducts(true);
+    } else {
+      fetchProducts(false);
+    }
     fetchCategories();
-    fetchProducts();
   }, [accessToken]);
 
   const handleOpenAddProduct = () => {
@@ -106,7 +129,17 @@ const Products = () => {
         headers: { 'Authorization': `Bearer ${accessToken}` },
       });
       if (res.ok) {
-        fetchProducts();
+        const data = await res.json();
+        invalidateProductCaches();
+        if (data.product) {
+          setProducts((prev) => {
+            const next = prev.map((p) => (p.id === productId ? data.product : p));
+            setCachedData(CACHE_KEYS.ADMIN_PRODUCTS, next);
+            return next;
+          });
+        } else {
+          fetchProducts(true);
+        }
       }
     } catch (err) {
       console.error('Toggle active error:', err);
@@ -126,10 +159,16 @@ const Products = () => {
       if (!res.ok) {
         throw new Error(data.error || 'Failed to delete product permanently.');
       }
+      const deletedId = productToDelete.id;
       setToast('Product deleted permanently.');
       setTimeout(() => setToast(''), 4000);
       setProductToDelete(null);
-      fetchProducts();
+      invalidateProductCaches();
+      setProducts((prev) => {
+        const next = prev.filter((p) => p.id !== deletedId);
+        setCachedData(CACHE_KEYS.ADMIN_PRODUCTS, next);
+        return next;
+      });
     } catch (err) {
       console.error('Delete product error:', err);
       setDeleteError(err.message);
@@ -181,11 +220,17 @@ const Products = () => {
       if (!res.ok) {
         throw new Error(data.error || 'Failed to delete selected products.');
       }
+      const deletedIds = new Set(selectedIds);
       setToast(data.message || `${data.deleted_count} product(s) deleted successfully.`);
       setTimeout(() => setToast(''), 4000);
       clearSelection();
       setIsBulkModalOpen(false);
-      fetchProducts();
+      invalidateProductCaches();
+      setProducts((prev) => {
+        const next = prev.filter((p) => !deletedIds.has(p.id));
+        setCachedData(CACHE_KEYS.ADMIN_PRODUCTS, next);
+        return next;
+      });
     } catch (err) {
       console.error('Bulk delete product error:', err);
       setBulkError(err.message);
@@ -418,8 +463,10 @@ const Products = () => {
                           <div className="h-12 w-12 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0 overflow-hidden flex items-center justify-center">
                             {getMediaUrl(prod.image_url || prod.image) && !imgErrors[prod.id] ? (
                               <img 
-                                src={getMediaUrl(prod.image_url || prod.image)} 
+                                src={getMediaUrl(prod.image_url || prod.image, { width: 150 })} 
                                 alt={prod.name} 
+                                loading="lazy"
+                                decoding="async"
                                 onError={() => handleImageError(prod.id)}
                                 className="h-full w-full object-cover" 
                               />
@@ -550,8 +597,9 @@ const Products = () => {
         isOpen={isCategoryModalOpen}
         onClose={() => setIsCategoryModalOpen(false)}
         onCategoryCreated={() => {
+          invalidateCategoryCaches();
           fetchCategories();
-          fetchProducts();
+          fetchProducts(true);
         }}
       />
 
@@ -561,8 +609,20 @@ const Products = () => {
         onClose={() => setIsProductModalOpen(false)}
         productToEdit={productToEdit}
         categories={categories}
-        onProductSaved={() => {
-          fetchProducts();
+        onProductSaved={(savedProd) => {
+          invalidateProductCaches();
+          if (savedProd && savedProd.id) {
+            setProducts((prev) => {
+              const exists = prev.some((p) => p.id === savedProd.id);
+              const next = exists
+                ? prev.map((p) => (p.id === savedProd.id ? savedProd : p))
+                : [savedProd, ...prev];
+              setCachedData(CACHE_KEYS.ADMIN_PRODUCTS, next);
+              return next;
+            });
+          } else {
+            fetchProducts(true);
+          }
         }}
       />
 

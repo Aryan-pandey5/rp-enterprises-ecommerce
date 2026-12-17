@@ -15,11 +15,13 @@ def test_authentication():
     # Clean up test accounts
     User.objects.filter(username="9876543210").delete()
     User.objects.filter(username="9999999999").delete()
+    User.objects.filter(email__in=["rajesh@example.com", "rajesh2@example.com"]).delete()
 
     # 1. Test Customer Signup (POST /api/auth/register/)
     signup_payload = {
         "name": "Rajesh Kumar",
         "mobile_number": "9876543210",
+        "email": "rajesh@example.com",
         "address": "45 Factory Road, Industrial Area, Sector 5",
         "password": "SecurePassword123",
         "confirm_password": "SecurePassword123"
@@ -37,6 +39,7 @@ def test_authentication():
     # 3. Test Password Mismatch Error
     mismatch_payload = signup_payload.copy()
     mismatch_payload['mobile_number'] = "9999999999"
+    mismatch_payload['email'] = "rajesh2@example.com"
     mismatch_payload['confirm_password'] = "DifferentPassword"
     res_mismatch = client.post('/api/auth/register/', mismatch_payload, format='json')
     assert res_mismatch.status_code == 400, f"Expected 400 for password mismatch, got {res_mismatch.status_code}"

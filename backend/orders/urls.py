@@ -11,6 +11,7 @@ urlpatterns = [
 
     # Customer Order endpoints
     path('orders/', views.order_list_create_api, name='order-list-create'),
+    path('orders/my_orders/', views.order_list_create_api, name='order-my-orders-alias'),
     path('orders/<int:pk>/', views.order_detail_api, name='order-detail'),
     path('orders/<int:pk>/cancel/', views.order_cancel_api, name='order-cancel'),
 

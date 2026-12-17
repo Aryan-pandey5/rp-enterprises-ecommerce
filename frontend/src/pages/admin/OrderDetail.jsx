@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { API_BASE_URL, getMediaUrl } from '../../services/api';
+import { invalidateOrderCaches } from '../../utils/swrCache';
 import { 
   Package, 
   ArrowLeft, 
@@ -69,6 +70,7 @@ const OrderDetail = () => {
       if (!res.ok) throw new Error(data.error || 'Failed to update order status.');
 
       setOrder(data.order);
+      invalidateOrderCaches();
       setToast(data.message);
       setTimeout(() => setToast(''), 4000);
     } catch (err) {
@@ -207,8 +209,10 @@ const OrderDetail = () => {
                   <div className="h-14 w-14 bg-slate-100 border border-slate-200 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
                     {getMediaUrl(item.product_image) && !imgErrors[item.id] ? (
                       <img
-                        src={getMediaUrl(item.product_image)}
+                        src={getMediaUrl(item.product_image, { width: 150 })}
                         alt={item.product_name}
+                        loading="lazy"
+                        decoding="async"
                         onError={() => handleImageError(item.id)}
                         className="h-full w-full object-cover"
                       />

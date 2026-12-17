@@ -1,35 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE_URL } from '../../services/api';
+import { CACHE_KEYS, getCachedData, setCachedData, invalidateStockCaches } from '../../utils/swrCache';
 import BulkDeleteModal from '../../components/BulkDeleteModal';
 import { useBulkSelection } from '../../hooks/useBulkSelection';
 import { 
   Boxes, 
   Plus, 
-  History, 
   CheckCircle2, 
   AlertTriangle, 
   X, 
   Loader2, 
   AlertCircle, 
   Search, 
-  Filter, 
   RefreshCw,
   Trash2
 } from 'lucide-react';
 
 const StockInventory = () => {
   const { accessToken } = useAuth();
-  const { t } = useLanguage();
-
-  const [variants, setVariants] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [updating, setUpdating] = useState(false);
-  const [error, setError] = useState('');
-  const [toast, setToast] = useState('');
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -37,6 +26,16 @@ const StockInventory = () => {
   const [sectionFilter, setSectionFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+
+  const stockCacheKey = `${CACHE_KEYS.ADMIN_STOCK}:${debouncedSearch.trim()}:${sectionFilter}:${categoryFilter}:${statusFilter}`;
+  const initialStock = getCachedData(`${CACHE_KEYS.ADMIN_STOCK}::ALL:ALL:ALL`);
+
+  const [variants, setVariants] = useState(initialStock || []);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(!initialStock);
+  const [updating, setUpdating] = useState(false);
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
 
   // Modal State for stock adjustment
   const [showModal, setShowModal] = useState(false);
@@ -60,8 +59,11 @@ const StockInventory = () => {
   }, [searchQuery]);
 
   // Fetch Inventory Data from Django REST API with server-side search and filters
-  const fetchStockData = async () => {
-    setLoading(true);
+  const fetchStockData = async (silent = false) => {
+    const cached = getCachedData(stockCacheKey);
+    if (!silent && !cached) {
+      setLoading(true);
+    }
     setError('');
 
     try {
@@ -82,19 +84,29 @@ const StockInventory = () => {
       if (!res.ok) throw new Error('Failed to load inventory data.');
 
       const data = await res.json();
-      setVariants(data.variants || []);
+      const list = data.variants || [];
+      setVariants(list);
+      setCachedData(stockCacheKey, list);
       if (data.categories) setCategories(data.categories);
-      setHistory(data.history || []);
     } catch (err) {
       console.error('Error loading stock:', err);
-      setError(err.message || 'Error connecting to backend server.');
+      if (!cached) {
+        setError(err.message || 'Error connecting to backend server.');
+      }
     }
     setLoading(false);
   };
 
   useEffect(() => {
     if (accessToken) {
-      fetchStockData();
+      const cached = getCachedData(stockCacheKey);
+      if (cached) {
+        setVariants(cached);
+        setLoading(false);
+        fetchStockData(true);
+      } else {
+        fetchStockData(false);
+      }
     }
   }, [accessToken, debouncedSearch, sectionFilter, categoryFilter, statusFilter]);
 
@@ -110,7 +122,6 @@ const StockInventory = () => {
   const {
     selectedIds,
     isAllSelected,
-    isSomeSelected,
     selectAllRef,
     handleSelectAll,
     handleSelectRow,
@@ -137,11 +148,17 @@ const StockInventory = () => {
         throw new Error(data.error || 'Failed to bulk delete stock items.');
       }
 
+      const deletedSet = new Set(selectedIds);
       setToast(data.message || `${data.deleted_count} stock item(s) deleted successfully.`);
       setTimeout(() => setToast(''), 5000);
       clearSelection();
       setIsBulkModalOpen(false);
-      fetchStockData();
+      invalidateStockCaches();
+      setVariants((prev) => {
+        const next = prev.filter((v) => !deletedSet.has(v.id));
+        setCachedData(stockCacheKey, next);
+        return next;
+      });
     } catch (err) {
       console.error('Error bulk deleting stock items:', err);
       setBulkError(err.message);
@@ -192,7 +209,22 @@ const StockInventory = () => {
       setToast(data.message);
       setTimeout(() => setToast(''), 4000);
       setShowModal(false);
-      fetchStockData();
+      invalidateStockCaches();
+      if (data.variant) {
+        const updatedVar = data.variant;
+        const newStatus = updatedVar.stock === 0 ? 'OUT_OF_STOCK' : (updatedVar.stock <= 10 ? 'LOW_STOCK' : 'IN_STOCK');
+        setVariants((prev) => {
+          const next = prev.map((v) =>
+            v.id === updatedVar.id
+              ? { ...v, stock: updatedVar.stock, stock_status: newStatus }
+              : v
+          );
+          setCachedData(stockCacheKey, next);
+          return next;
+        });
+      } else {
+        fetchStockData(true);
+      }
     } catch (err) {
       setError(err.message);
     }

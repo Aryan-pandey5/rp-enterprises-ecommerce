@@ -1,7 +1,15 @@
 from decimal import Decimal
 from rest_framework import serializers
+from config.cache_utils import get_gsm_price_map
 from .models import Cart, CartItem, Order, OrderItem
-from products.models import GlobalGSMPrice
+
+
+def _resolve_gsm_price_map(context, cache_holder):
+    if 'gsm_price_map' in context and context['gsm_price_map'] is not None:
+        return context['gsm_price_map']
+    if not hasattr(cache_holder, '_cached_gsm_price_map'):
+        cache_holder._cached_gsm_price_map = get_gsm_price_map()
+    return cache_holder._cached_gsm_price_map
 
 
 class CartItemSerializer(serializers.ModelSerializer):
@@ -61,9 +69,9 @@ class CartItemSerializer(serializers.ModelSerializer):
             gsm_val = obj.gsm or obj.product.gsm
             weight_val = obj.product.weight
             if gsm_val and weight_val:
-                global_obj = GlobalGSMPrice.objects.filter(gsm=gsm_val).first()
-                if global_obj and global_obj.price > 0:
-                    return float((global_obj.price * Decimal(str(weight_val))).quantize(Decimal('0.01')))
+                rate = _resolve_gsm_price_map(self.context, self).get(gsm_val)
+                if rate is not None and rate > 0:
+                    return float((Decimal(str(rate)) * Decimal(str(weight_val))).quantize(Decimal('0.01')))
             return 0.0
 
         if obj.variant:
@@ -89,6 +97,7 @@ class CartSerializer(serializers.ModelSerializer):
         return sum(item.quantity for item in obj.items.all())
 
     def get_subtotal(self, obj):
+        gsm_map = _resolve_gsm_price_map(self.context, self)
         total = Decimal('0.00')
         for item in obj.items.all():
             prod = item.product
@@ -96,9 +105,9 @@ class CartSerializer(serializers.ModelSerializer):
                 gsm_val = item.gsm or prod.gsm
                 weight_val = prod.weight
                 if gsm_val and weight_val:
-                    global_obj = GlobalGSMPrice.objects.filter(gsm=gsm_val).first()
-                    if global_obj and global_obj.price > 0:
-                        item_price = global_obj.price * Decimal(str(weight_val))
+                    rate = gsm_map.get(gsm_val)
+                    if rate is not None and rate > 0:
+                        item_price = (Decimal(str(rate)) * Decimal(str(weight_val))).quantize(Decimal('0.01'))
                     else:
                         item_price = Decimal('0.00')
                 else:

@@ -5,10 +5,12 @@ export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8
 /**
  * Normalizes image & media URLs across development and production environments.
  * Handles relative paths (/media/...), full URLs (http/https), blob preview URLs, data URLs, and nulls.
+ * Automatically injects Cloudinary CDN transformations (WebP auto-format, quality auto, responsive width).
  * @param {string} url - Image URL string from API or file preview
+ * @param {object} options - Optional resizing parameters (e.g. { width: 600 })
  * @returns {string|null} - Formatted absolute or blob image URL, or null if empty
  */
-export const getMediaUrl = (url) => {
+export const getMediaUrl = (url, options = {}) => {
   if (!url) return null;
   if (typeof url !== 'string') return null;
   let trimmed = url.trim();
@@ -16,6 +18,17 @@ export const getMediaUrl = (url) => {
 
   if (trimmed.startsWith('blob:') || trimmed.startsWith('data:')) {
     return trimmed;
+  }
+
+  // Optimize Cloudinary URLs with dynamic CDN transformations (WebP auto format, auto quality compression, responsive width)
+  if (trimmed.includes('res.cloudinary.com') && trimmed.includes('/upload/')) {
+    const width = options.width || 800;
+    if (!trimmed.includes('/upload/f_auto') && !trimmed.includes('/upload/q_auto')) {
+      trimmed = trimmed.replace(
+        '/upload/',
+        `/upload/f_auto,q_auto,w_${width},c_limit/`
+      );
+    }
   }
 
   const backendOrigin = API_BASE_URL.replace(/\/api\/?$/, '');
@@ -56,19 +69,90 @@ export const getAuthToken = () => localStorage.getItem('rp_access_token');
  * @param {object} options - Fetch configuration options
  */
 export const apiFetch = async (endpoint, options = {}) => {
-  const token = getAuthToken();
+  let token = getAuthToken();
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  let response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     headers,
   });
 
+  // Silent automatic token refresh if 401 Unauthorized occurs on a protected endpoint
+  if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/token/refresh')) {
+    const refreshToken = localStorage.getItem('rp_refresh_token');
+    if (refreshToken) {
+      try {
+        const refreshRes = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh: refreshToken }),
+        });
+        if (refreshRes.ok) {
+          const refreshData = await refreshRes.json();
+          if (refreshData.access) {
+            localStorage.setItem('rp_access_token', refreshData.access);
+            if (refreshData.refresh) {
+              localStorage.setItem('rp_refresh_token', refreshData.refresh);
+            }
+            headers.Authorization = `Bearer ${refreshData.access}`;
+            response = await fetch(`${API_BASE_URL}${endpoint}`, {
+              ...options,
+              headers,
+            });
+          }
+        }
+      } catch {
+        // Fall back to original 401 response
+      }
+    }
+  }
+
   return response;
+};
+
+/**
+ * Safely parses fetch Response objects without throwing syntax errors on HTML/non-JSON responses.
+ * Returns { ok, status, data, error }.
+ */
+export const safeParseResponse = async (res) => {
+  if (!res) {
+    return { ok: false, status: 0, data: null, error: 'No response from server.' };
+  }
+
+  const contentType = res.headers?.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      const data = await res.json();
+      const errorMsg = res.ok ? null : (data?.error || data?.detail || 'Request failed.');
+      return { ok: res.ok, status: res.status, data, error: errorMsg };
+    } catch {
+      // JSON parsing failed despite content-type header
+    }
+  }
+
+  // Handle non-JSON responses (HTML 500 error page from Django, 502/503 from Gateway, 404 HTML, etc.)
+  let friendlyMessage = 'Authentication failed. Please check your credentials.';
+
+  if (res.status === 500) {
+    friendlyMessage = 'Server error (500): Database or service is temporarily unavailable. Please try again in a few seconds.';
+  } else if (res.status === 502 || res.status === 503 || res.status === 504) {
+    friendlyMessage = `Backend server is temporarily unavailable (${res.status}). The service may be waking up, please try again in a few seconds.`;
+  } else if (res.status === 404) {
+    friendlyMessage = 'API endpoint not found (404). Please verify that the backend URL is properly configured.';
+  } else if (!res.ok) {
+    friendlyMessage = `Server request failed with status ${res.status}.`;
+  }
+
+  return {
+    ok: res.ok,
+    status: res.status,
+    data: { error: friendlyMessage },
+    error: friendlyMessage,
+  };
 };
 
 // Auth API endpoints
@@ -86,11 +170,11 @@ export const authService = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
-  adminLogin: (mobileNumber, password) =>
-    fetch(`${API_BASE_URL}/auth/login/`, {
+  adminLogin: (username, password) =>
+    fetch(`${API_BASE_URL}/auth/admin/login/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mobile_number: mobileNumber, password }),
+      body: JSON.stringify({ username: username.trim(), password }),
     }),
   requestPasswordReset: (email) =>
     fetch(`${API_BASE_URL}/auth/password-reset/`, {
@@ -129,7 +213,7 @@ export const orderService = {
       method: 'POST',
       body: JSON.stringify(orderData),
     }),
-  getMyOrders: () => apiFetch('/orders/my_orders/'),
+  getMyOrders: () => apiFetch('/orders/'),
   getById: (id) => apiFetch(`/orders/${id}/`),
 };
 

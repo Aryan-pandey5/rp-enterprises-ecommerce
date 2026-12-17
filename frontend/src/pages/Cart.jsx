@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getMediaUrl } from '../services/api';
@@ -11,14 +11,12 @@ import {
   ArrowRight, 
   ArrowLeft, 
   Package, 
-  ShieldCheck, 
   Loader2 
 } from 'lucide-react';
 
 const Cart = () => {
   const { cart, itemCount, subtotal, loading, updateQuantity, removeFromCart, clearCart } = useCart();
   const { t } = useLanguage();
-  const navigate = useNavigate();
 
   const [updatingId, setUpdatingId] = useState(null);
   const [imgErrors, setImgErrors] = useState({});
@@ -123,8 +121,10 @@ const Cart = () => {
                       <div className="h-16 w-16 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
                         {getMediaUrl(item.product_image) && !imgErrors[item.id] ? (
                           <img
-                            src={getMediaUrl(item.product_image)}
+                            src={getMediaUrl(item.product_image, { width: 200 })}
                             alt={item.product_name}
+                            loading="lazy"
+                            decoding="async"
                             onError={() => handleImageError(item.id)}
                             className="h-full w-full object-cover"
                           />

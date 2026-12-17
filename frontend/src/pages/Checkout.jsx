@@ -3,7 +3,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
-import { API_BASE_URL, getMediaUrl } from '../services/api';
+import { API_BASE_URL, getMediaUrl, safeParseResponse } from '../services/api';
+import { invalidateOrderCaches } from '../utils/swrCache';
 import { 
   ShoppingBag, 
   MapPin, 
@@ -28,6 +29,14 @@ const Checkout = () => {
   const [customerName, setCustomerName] = useState(user?.name || '');
   const [customerMobile, setCustomerMobile] = useState(user?.mobile_number || '');
   const [customerAddress, setCustomerAddress] = useState(user?.address || '');
+
+  React.useEffect(() => {
+    if (user) {
+      if (!customerName && user.name) setCustomerName(user.name);
+      if (!customerMobile && user.mobile_number) setCustomerMobile(user.mobile_number);
+      if (!customerAddress && user.address) setCustomerAddress(user.address);
+    }
+  }, [user]);
 
   const [placingOrder, setPlacingOrder] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -67,10 +76,13 @@ const Checkout = () => {
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to place order.');
+      const { ok, data, error } = await safeParseResponse(res);
+      if (!ok) {
+        throw new Error(data?.error || error || 'Failed to place order.');
       }
+
+      // Invalidate cached orders, dashboard & stock caches after successful checkout
+      invalidateOrderCaches();
 
       // Refresh cart state to clear cart badge count
       await fetchCart();
@@ -213,8 +225,10 @@ const Checkout = () => {
                     <div className="h-12 w-12 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-center overflow-hidden">
                       {getMediaUrl(item.product_image) && !imgErrors[item.id] ? (
                         <img
-                          src={getMediaUrl(item.product_image)}
+                          src={getMediaUrl(item.product_image, { width: 150 })}
                           alt={item.product_name}
+                          loading="lazy"
+                          decoding="async"
                           onError={() => handleImageError(item.id)}
                           className="h-full w-full object-cover"
                         />

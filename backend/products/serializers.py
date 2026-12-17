@@ -1,6 +1,8 @@
 import json
 from decimal import Decimal
+from django.db import transaction
 from rest_framework import serializers
+from config.cache_utils import get_gsm_price_map
 from .models import Product, ProductVariant, GlobalGSMPrice, ProductGSM, GSM_CHOICES
 from categories.models import Category
 
@@ -106,27 +108,43 @@ class ProductSerializer(serializers.ModelSerializer):
             return f"{w_str} kg"
         return None
 
+    def _get_gsm_price_map(self):
+        if 'gsm_price_map' in self.context and self.context['gsm_price_map'] is not None:
+            return self.context['gsm_price_map']
+        if not hasattr(self, '_cached_gsm_price_map'):
+            self._cached_gsm_price_map = get_gsm_price_map()
+        return self._cached_gsm_price_map
+
+    def _compute_calculated_price(self, obj):
+        if obj.category and obj.category.category_type == 'RAW_MATERIAL':
+            if obj.gsm and obj.weight and obj.weight > 0:
+                rate = self._get_gsm_price_map().get(obj.gsm)
+                if rate is not None and rate > 0:
+                    return (Decimal(str(rate)) * Decimal(str(obj.weight))).quantize(Decimal('0.01'))
+            return None
+        return obj.base_price
+
     def get_gsm_price_per_kg(self, obj):
         if obj.category and obj.category.category_type == 'RAW_MATERIAL' and obj.gsm:
-            global_obj = GlobalGSMPrice.objects.filter(gsm=obj.gsm).first()
-            if global_obj:
-                return str(global_obj.price)
+            rate = self._get_gsm_price_map().get(obj.gsm)
+            if rate is not None:
+                return str(rate)
         return None
 
     def get_calculated_price(self, obj):
-        calc = obj.calculated_price
+        calc = self._compute_calculated_price(obj)
         if calc is not None:
             return str(calc)
         return None
 
     def get_price_available(self, obj):
         if obj.category and obj.category.category_type == 'RAW_MATERIAL':
-            return obj.calculated_price is not None
+            return self._compute_calculated_price(obj) is not None
         return True
 
     def get_price(self, obj):
         if obj.category and obj.category.category_type == 'RAW_MATERIAL':
-            calc = obj.calculated_price
+            calc = self._compute_calculated_price(obj)
             return str(calc) if calc is not None else None
         return str(obj.base_price)
 
@@ -134,8 +152,8 @@ class ProductSerializer(serializers.ModelSerializer):
         if not obj.category or obj.category.category_type != 'RAW_MATERIAL' or not obj.gsm:
             return []
 
-        global_obj = GlobalGSMPrice.objects.filter(gsm=obj.gsm).first()
-        price_str = str(global_obj.price) if global_obj else '0.00'
+        rate = self._get_gsm_price_map().get(obj.gsm)
+        price_str = str(rate) if rate is not None else '0.00'
         return [{
             'gsm': obj.gsm,
             'gsm_display': f"{obj.gsm} GSM",
@@ -180,22 +198,32 @@ class ProductSerializer(serializers.ModelSerializer):
         validated_data.pop('gsms', [])
 
         request = self.context.get('request')
-        if request:
-            if 'variants_json' in request.data:
-                try:
-                    parsed_variants = json.loads(request.data['variants_json'])
-                    if isinstance(parsed_variants, list):
-                        variants_data = parsed_variants
-                except Exception:
-                    pass
+        if request and 'variants_json' in request.data:
+            try:
+                parsed_variants = json.loads(request.data['variants_json'])
+                if isinstance(parsed_variants, list):
+                    variants_data = parsed_variants
+            except Exception:
+                pass
 
-        product = Product.objects.create(**validated_data)
+        with transaction.atomic():
+            product = Product.objects.create(**validated_data)
 
-        for var_data in variants_data:
-            ProductVariant.objects.create(product=product, **var_data)
+            if variants_data:
+                ProductVariant.objects.bulk_create([
+                    ProductVariant(
+                        product=product,
+                        variant_name=var_data.get('variant_name', ''),
+                        unit_packing=var_data.get('unit_packing', ''),
+                        price=var_data.get('price', Decimal('0.00')),
+                        stock=var_data.get('stock', 0),
+                        is_active=var_data.get('is_active', True),
+                    )
+                    for var_data in variants_data
+                ])
 
-        if product.gsm:
-            ProductGSM.objects.get_or_create(product=product, gsm=product.gsm)
+            if product.gsm:
+                ProductGSM.objects.get_or_create(product=product, gsm=product.gsm)
 
         return product
 
@@ -222,18 +250,68 @@ class ProductSerializer(serializers.ModelSerializer):
             if 'image' in validated_data and validated_data['image'] is None:
                 validated_data.pop('image', None)
 
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-        instance.save()
+        with transaction.atomic():
+            for attr, value in validated_data.items():
+                setattr(instance, attr, value)
+            instance.save()
 
-        if variants_data is not None:
-            instance.variants.all().delete()
-            for var_data in variants_data:
-                var_data.pop('id', None)
-                ProductVariant.objects.create(product=instance, **var_data)
+            if variants_data is not None:
+                existing_by_id = {v.id: v for v in instance.variants.all()}
+                kept_ids = set()
+                to_update = []
+                to_create = []
 
-        if instance.gsm:
-            instance.product_gsms.all().delete()
-            ProductGSM.objects.get_or_create(product=instance, gsm=instance.gsm)
+                for var_data in variants_data:
+                    vid = var_data.get('id')
+                    if vid and vid in existing_by_id:
+                        v_obj = existing_by_id[vid]
+                        kept_ids.add(vid)
+                        new_name = var_data.get('variant_name', v_obj.variant_name)
+                        new_pack = var_data.get('unit_packing', v_obj.unit_packing)
+                        new_price = Decimal(str(var_data.get('price', v_obj.price)))
+                        new_stock = int(var_data.get('stock', v_obj.stock))
+                        new_active = bool(var_data.get('is_active', v_obj.is_active))
+                        if (
+                            v_obj.variant_name != new_name
+                            or v_obj.unit_packing != new_pack
+                            or v_obj.price != new_price
+                            or v_obj.stock != new_stock
+                            or v_obj.is_active != new_active
+                        ):
+                            v_obj.variant_name = new_name
+                            v_obj.unit_packing = new_pack
+                            v_obj.price = new_price
+                            v_obj.stock = new_stock
+                            v_obj.is_active = new_active
+                            to_update.append(v_obj)
+                    else:
+                        to_create.append(
+                            ProductVariant(
+                                product=instance,
+                                variant_name=var_data.get('variant_name', ''),
+                                unit_packing=var_data.get('unit_packing', ''),
+                                price=var_data.get('price', Decimal('0.00')),
+                                stock=var_data.get('stock', 0),
+                                is_active=var_data.get('is_active', True),
+                            )
+                        )
+
+                delete_ids = [vid for vid in existing_by_id.keys() if vid not in kept_ids]
+                if delete_ids:
+                    ProductVariant.objects.filter(pk__in=delete_ids).delete()
+                if to_update:
+                    ProductVariant.objects.bulk_update(
+                        to_update,
+                        ['variant_name', 'unit_packing', 'price', 'stock', 'is_active'],
+                    )
+                if to_create:
+                    ProductVariant.objects.bulk_create(to_create)
+
+            if instance.gsm:
+                existing_gsms = set(instance.product_gsms.values_list('gsm', flat=True))
+                if existing_gsms != {instance.gsm}:
+                    instance.product_gsms.exclude(gsm=instance.gsm).delete()
+                    if instance.gsm not in existing_gsms:
+                        ProductGSM.objects.create(product=instance, gsm=instance.gsm)
 
         return instance

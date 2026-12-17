@@ -1,5 +1,6 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
-import { API_BASE_URL } from '../services/api';
+import { API_BASE_URL, safeParseResponse } from '../services/api';
+import { invalidateAllStoreCache } from '../utils/swrCache';
 
 const AuthContext = createContext(null);
 
@@ -17,6 +18,17 @@ export const AuthProvider = ({ children }) => {
   const [refreshToken, setRefreshToken] = useState(() => localStorage.getItem('rp_refresh_token') || null);
   const [loading, setLoading] = useState(true);
 
+  // Logout handler
+  const performLogout = () => {
+    localStorage.removeItem('rp_access_token');
+    localStorage.removeItem('rp_refresh_token');
+    localStorage.removeItem('rp_user');
+    invalidateAllStoreCache();
+    setAccessToken(null);
+    setRefreshToken(null);
+    setUser(null);
+  };
+
   // Initialize & verify auth state on app load
   useEffect(() => {
     const initAuth = async () => {
@@ -29,13 +41,48 @@ export const AuthProvider = ({ children }) => {
               'Content-Type': 'application/json',
             },
           });
-          if (res.ok) {
-            const data = await res.json();
+          const { ok, data } = await safeParseResponse(res);
+          if (ok && data?.user) {
             setUser(data.user);
             localStorage.setItem('rp_user', JSON.stringify(data.user));
-          } else {
-            // Token expired or invalid
-            logout();
+          } else if (res.status === 401) {
+            // Attempt silent token refresh before logging out
+            const storedRefresh = localStorage.getItem('rp_refresh_token');
+            if (storedRefresh) {
+              try {
+                const refreshRes = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ refresh: storedRefresh }),
+                });
+                const refreshParsed = await safeParseResponse(refreshRes);
+                if (refreshParsed.ok && refreshParsed.data?.access) {
+                  const newAccess = refreshParsed.data.access;
+                  localStorage.setItem('rp_access_token', newAccess);
+                  setAccessToken(newAccess);
+                  if (refreshParsed.data.refresh) {
+                    localStorage.setItem('rp_refresh_token', refreshParsed.data.refresh);
+                    setRefreshToken(refreshParsed.data.refresh);
+                  }
+                  const retryRes = await fetch(`${API_BASE_URL}/auth/me/`, {
+                    headers: {
+                      'Authorization': `Bearer ${newAccess}`,
+                      'Content-Type': 'application/json',
+                    },
+                  });
+                  const retryParsed = await safeParseResponse(retryRes);
+                  if (retryParsed.ok && retryParsed.data?.user) {
+                    setUser(retryParsed.data.user);
+                    localStorage.setItem('rp_user', JSON.stringify(retryParsed.data.user));
+                    setLoading(false);
+                    return;
+                  }
+                }
+              } catch (refreshErr) {
+                console.warn('Silent token refresh failed:', refreshErr);
+              }
+            }
+            performLogout();
           }
         } catch (err) {
           console.warn('Auth verification network error:', err);
@@ -49,6 +96,7 @@ export const AuthProvider = ({ children }) => {
 
   // Save tokens and user data synchronously to localStorage and React state
   const saveAuthData = (tokenData, userData) => {
+    invalidateAllStoreCache();
     localStorage.setItem('rp_access_token', tokenData.access);
     localStorage.setItem('rp_refresh_token', tokenData.refresh);
     localStorage.setItem('rp_user', JSON.stringify(userData));
@@ -64,31 +112,37 @@ export const AuthProvider = ({ children }) => {
       const res = await fetch(`${API_BASE_URL}/auth/login/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mobile_number: mobileOrUsername, password }),
+        body: JSON.stringify({ mobile_number: mobileOrUsername.trim(), password }),
       });
 
-      const data = await res.json();
+      const parsed = await safeParseResponse(res);
 
-      if (res.ok) {
-        saveAuthData(data.tokens, data.user);
-        return { success: true, user: data.user };
+      if (parsed.ok && parsed.data?.tokens) {
+        saveAuthData(parsed.data.tokens, parsed.data.user);
+        return { success: true, user: parsed.data.user };
       }
 
-      // 2. If customer login fails, attempt admin endpoint as fallback
-      const adminRes = await fetch(`${API_BASE_URL}/auth/admin/login/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: mobileOrUsername.trim(), password }),
-      });
+      // 2. If customer login fails (e.g. 400/401), attempt admin endpoint as fallback
+      if (res.status === 400 || res.status === 401) {
+        const adminRes = await fetch(`${API_BASE_URL}/auth/admin/login/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: mobileOrUsername.trim(), password }),
+        });
 
-      const adminData = await adminRes.json();
+        const adminParsed = await safeParseResponse(adminRes);
 
-      if (adminRes.ok) {
-        saveAuthData(adminData.tokens, adminData.user);
-        return { success: true, user: adminData.user };
+        if (adminParsed.ok && adminParsed.data?.tokens) {
+          saveAuthData(adminParsed.data.tokens, adminParsed.data.user);
+          return { success: true, user: adminParsed.data.user };
+        }
+
+        if (adminParsed.error && adminRes.status !== 401 && adminRes.status !== 400) {
+          throw new Error(adminParsed.error);
+        }
       }
 
-      throw new Error(data.error || adminData.error || 'Login failed. Please check your credentials.');
+      throw new Error(parsed.data?.error || parsed.error || 'Login failed. Please check your credentials.');
     } catch (err) {
       return { success: false, error: err.message };
     }
@@ -103,14 +157,14 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({ username: username.trim(), password }),
       });
 
-      const data = await res.json();
+      const parsed = await safeParseResponse(res);
 
-      if (!res.ok) {
-        throw new Error(data.error || 'Admin authentication failed.');
+      if (!parsed.ok || !parsed.data?.tokens) {
+        throw new Error(parsed.data?.error || parsed.error || 'Admin authentication failed.');
       }
 
-      saveAuthData(data.tokens, data.user);
-      return { success: true, user: data.user };
+      saveAuthData(parsed.data.tokens, parsed.data.user);
+      return { success: true, user: parsed.data.user };
     } catch (err) {
       return { success: false, error: err.message };
     }
@@ -125,22 +179,25 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify(formData),
       });
 
-      const data = await res.json();
+      const parsed = await safeParseResponse(res);
 
-      if (!res.ok) {
-        let errorMsg = 'Registration failed.';
-        if (data.mobile_number) errorMsg = data.mobile_number[0];
-        else if (data.confirm_password) errorMsg = data.confirm_password;
-        else if (data.password) errorMsg = data.password[0];
-        else if (data.name) errorMsg = data.name[0];
-        else if (data.address) errorMsg = data.address[0];
-        else if (typeof data === 'object') errorMsg = Object.values(data).flat().join(' ');
-
+      if (!parsed.ok || !parsed.data?.tokens) {
+        let errorMsg = parsed.error || 'Registration failed.';
+        const data = parsed.data;
+        if (data) {
+          if (data.error) errorMsg = data.error;
+          else if (data.mobile_number) errorMsg = Array.isArray(data.mobile_number) ? data.mobile_number[0] : data.mobile_number;
+          else if (data.confirm_password) errorMsg = Array.isArray(data.confirm_password) ? data.confirm_password[0] : data.confirm_password;
+          else if (data.password) errorMsg = Array.isArray(data.password) ? data.password[0] : data.password;
+          else if (data.name) errorMsg = Array.isArray(data.name) ? data.name[0] : data.name;
+          else if (data.address) errorMsg = Array.isArray(data.address) ? data.address[0] : data.address;
+          else if (typeof data === 'object') errorMsg = Object.values(data).flat().join(' ');
+        }
         throw new Error(errorMsg);
       }
 
-      saveAuthData(data.tokens, data.user);
-      return { success: true, user: data.user };
+      saveAuthData(parsed.data.tokens, parsed.data.user);
+      return { success: true, user: parsed.data.user };
     } catch (err) {
       return { success: false, error: err.message };
     }
@@ -158,32 +215,23 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify(updatedData),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Failed to update profile.');
+      const parsed = await safeParseResponse(res);
+      if (!parsed.ok) throw new Error(parsed.data?.detail || parsed.data?.error || parsed.error || 'Failed to update profile.');
 
       const updatedUser = {
         ...user,
-        name: data.profile.name,
-        mobile_number: data.profile.mobile_number,
-        address: data.profile.address,
+        name: parsed.data.profile.name,
+        email: parsed.data.profile.email ?? user?.email,
+        mobile_number: parsed.data.profile.mobile_number,
+        address: parsed.data.profile.address,
       };
 
       setUser(updatedUser);
       localStorage.setItem('rp_user', JSON.stringify(updatedUser));
-      return { success: true, message: data.message };
+      return { success: true, message: parsed.data.message };
     } catch (err) {
       return { success: false, error: err.message };
     }
-  };
-
-  // Logout handler
-  const logout = () => {
-    localStorage.removeItem('rp_access_token');
-    localStorage.removeItem('rp_refresh_token');
-    localStorage.removeItem('rp_user');
-    setAccessToken(null);
-    setRefreshToken(null);
-    setUser(null);
   };
 
   return (
@@ -191,13 +239,14 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         accessToken,
+        refreshToken,
         loading,
         saveAuthData,
         login,
         adminLogin,
         signup,
         updateProfile,
-        logout,
+        logout: performLogout,
         isAuthenticated: !!user,
       }}
     >

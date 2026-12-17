@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
 import { API_BASE_URL, getMediaUrl } from '../services/api';
+import { CACHE_KEYS, getCachedData, setCachedData } from '../utils/swrCache';
 import { 
   Package, 
   ArrowLeft, 
@@ -28,20 +29,42 @@ const ProductDetail = () => {
   const { addToCart } = useCart();
   const { t } = useLanguage();
 
-  const [product, setProduct] = useState(null);
-  const [selectedVariant, setSelectedVariant] = useState(null);
-  const [selectedGsm, setSelectedGsm] = useState(null);
+  const detailCacheKey = `${CACHE_KEYS.PRODUCT_DETAIL}:${id}`;
+  const initialProduct = getCachedData(detailCacheKey);
+
+  const [product, setProduct] = useState(initialProduct);
+  const [selectedVariant, setSelectedVariant] = useState(() =>
+    initialProduct?.category_type !== 'RAW_MATERIAL' && initialProduct?.variants?.length > 0
+      ? initialProduct.variants[0]
+      : null
+  );
+  const [selectedGsm, setSelectedGsm] = useState(() =>
+    initialProduct?.category_type === 'RAW_MATERIAL' && initialProduct?.gsms?.length > 0
+      ? initialProduct.gsms[0].gsm
+      : null
+  );
   const [quantity, setQuantity] = useState(1);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialProduct);
   const [addingToCart, setAddingToCart] = useState(false);
   const [error, setError] = useState('');
   const [toastMessage, setToastMessage] = useState('');
   const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
+    const cached = getCachedData(detailCacheKey);
+    if (cached) {
+      setProduct(cached);
+      if (cached.category_type === 'RAW_MATERIAL') {
+        if (cached.gsms && cached.gsms.length > 0) setSelectedGsm(cached.gsms[0].gsm);
+      } else if (cached.variants && cached.variants.length > 0) {
+        setSelectedVariant(cached.variants[0]);
+      }
+      setLoading(false);
+    }
+
     const fetchProductDetail = async () => {
-      setLoading(true);
+      if (!cached) setLoading(true);
       setError('');
       try {
         const res = await fetch(`${API_BASE_URL}/products/${id}/`);
@@ -52,6 +75,7 @@ const ProductDetail = () => {
 
         const data = await res.json();
         setProduct(data);
+        setCachedData(detailCacheKey, data);
 
         if (data.category_type === 'RAW_MATERIAL') {
           if (data.gsms && data.gsms.length > 0) {
@@ -62,13 +86,15 @@ const ProductDetail = () => {
         }
       } catch (err) {
         console.error('Error loading product details:', err);
-        setError(err.message || 'Unable to load product information.');
+        if (!cached) {
+          setError(err.message || 'Unable to load product information.');
+        }
       }
       setLoading(false);
     };
 
     fetchProductDetail();
-  }, [id]);
+  }, [id, detailCacheKey]);
 
   const isRawMaterial = product?.category_type === 'RAW_MATERIAL';
   const displayPrice = isRawMaterial 
@@ -89,9 +115,13 @@ const ProductDetail = () => {
       const variantId = !isRawMaterial && selectedVariant ? selectedVariant.id : null;
       const gsmVal = isRawMaterial ? (product?.gsm || selectedGsm) : null;
 
-      await addToCart(product.id, variantId, quantity, gsmVal);
-      setToastMessage(t('successAdded'));
-      setTimeout(() => setToastMessage(''), 4000);
+      const res = await addToCart(product.id, variantId, quantity, gsmVal);
+      if (res && res.success) {
+        setToastMessage(t('successAdded') || 'Product added to cart!');
+        setTimeout(() => setToastMessage(''), 4000);
+      } else {
+        alert(res?.error || 'Failed to add product to cart.');
+      }
     } catch (err) {
       console.error('Add to cart failed:', err);
       alert(err.message || 'Failed to add product to cart.');
@@ -164,8 +194,10 @@ const ProductDetail = () => {
           <div className="aspect-4/3 bg-slate-100 dark:bg-slate-900 rounded-3xl overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-center relative">
             {getMediaUrl(product.image_url || product.image) && !imgError ? (
               <img
-                src={getMediaUrl(product.image_url || product.image)}
+                src={getMediaUrl(product.image_url || product.image, { width: 1000 })}
                 alt={product.name}
+                loading="eager"
+                decoding="async"
                 onError={() => setImgError(true)}
                 className="w-full h-full object-cover"
               />

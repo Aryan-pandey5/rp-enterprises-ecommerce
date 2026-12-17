@@ -42,7 +42,7 @@ export const LanguageProvider = ({ children }) => {
     const langDict = translations[language] || translations.en;
     let translation = langDict[key] || translations.en[key] || key;
 
-    if (params && typeof params === 'object') {
+    if (params && typeof params === 'object' && typeof translation === 'string') {
       Object.keys(params).forEach((paramKey) => {
         translation = translation.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), params[paramKey]);
       });

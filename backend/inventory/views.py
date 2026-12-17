@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework import status
 
+from config.cache_utils import invalidate_all_store_caches
 from .models import StockHistory
 from .serializers import StockHistorySerializer
 from products.models import ProductVariant
@@ -136,16 +137,16 @@ def admin_stock_update_api(request):
     except (ValueError, TypeError):
         return Response({"error": "Invalid stock quantity value."}, status=status.HTTP_400_BAD_REQUEST)
 
-    try:
-        variant = ProductVariant.objects.get(pk=variant_id)
-    except ProductVariant.DoesNotExist:
-        return Response({"error": "Product variant not found."}, status=status.HTTP_404_NOT_FOUND)
-
     with transaction.atomic():
+        try:
+            variant = ProductVariant.objects.select_for_update().select_related('product').get(pk=variant_id)
+        except ProductVariant.DoesNotExist:
+            return Response({"error": "Product variant not found."}, status=status.HTTP_404_NOT_FOUND)
+
         old_stock = variant.stock
         change_amount = new_stock_int - old_stock
         variant.stock = new_stock_int
-        variant.save()
+        variant.save(update_fields=['stock', 'updated_at'])
 
         history = StockHistory.objects.create(
             variant=variant,
@@ -158,6 +159,7 @@ def admin_stock_update_api(request):
 
         trigger_stock_notifications(variant)
 
+    invalidate_all_store_caches()
     variant_serializer = ProductVariantSerializer(variant)
     history_serializer = StockHistorySerializer(history)
 
@@ -179,19 +181,15 @@ def admin_stock_bulk_delete_api(request):
     if not isinstance(ids, list) or not ids:
         return Response({"error": "No variant IDs provided for bulk deletion."}, status=status.HTTP_400_BAD_REQUEST)
 
-    deleted_count = 0
-    failed_count = 0
-    failed_items = []
+    with transaction.atomic():
+        found_ids = set(ProductVariant.objects.filter(pk__in=ids).values_list('pk', flat=True))
+        failed_items = [{"id": vid, "reason": "Variant not found."} for vid in ids if vid not in found_ids]
+        deleted_count = len(found_ids)
+        if found_ids:
+            ProductVariant.objects.filter(pk__in=found_ids).delete()
+            invalidate_all_store_caches()
 
-    for vid in ids:
-        try:
-            variant = ProductVariant.objects.get(pk=vid)
-            variant.delete()
-            deleted_count += 1
-        except ProductVariant.DoesNotExist:
-            failed_count += 1
-            failed_items.append({"id": vid, "reason": "Variant not found."})
-
+    failed_count = len(failed_items)
     msg = f"{deleted_count} product variant(s) deleted successfully."
     if failed_count > 0:
         msg += f" {failed_count} variant(s) could not be deleted."

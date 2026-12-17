@@ -133,7 +133,7 @@ class AdminCustomerSerializer(serializers.ModelSerializer):
     Supports ORM annotated fields (annotated_orders & annotated_purchase) to avoid N+1 queries.
     """
     name = serializers.CharField(source='first_name')
-    email = serializers.CharField(source='email', read_only=True)
+    email = serializers.CharField(read_only=True)
     mobile_number = serializers.SerializerMethodField()
     address = serializers.SerializerMethodField()
     date_joined = serializers.DateTimeField(format="%Y-%m-%d")

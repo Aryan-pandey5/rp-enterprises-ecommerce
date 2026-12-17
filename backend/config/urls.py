@@ -19,7 +19,29 @@ from django.urls import path, include, re_path
 from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve
+from django.http import JsonResponse
 from .views import api_root
+
+def custom_500(request):
+    if request.path.startswith('/api/'):
+        return JsonResponse(
+            {"error": "Internal server error. Database or backend service is temporarily unavailable. Please try again in a few seconds."},
+            status=500
+        )
+    from django.views.defaults import server_error
+    return server_error(request)
+
+def custom_404(request, exception=None):
+    if request.path.startswith('/api/'):
+        return JsonResponse(
+            {"error": f"API endpoint not found: {request.path}"},
+            status=404
+        )
+    from django.views.defaults import page_not_found
+    return page_not_found(request, exception)
+
+handler500 = 'config.urls.custom_500'
+handler404 = 'config.urls.custom_404'
 
 urlpatterns = [
     path('admin/', admin.site.urls),

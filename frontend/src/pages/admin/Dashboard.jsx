@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE_URL } from '../../services/api';
+import { CACHE_KEYS, getCachedData, setCachedData, invalidateCacheKeys } from '../../utils/swrCache';
 import { 
   Users, 
   ShoppingBag, 
@@ -21,8 +22,9 @@ import {
 const Dashboard = () => {
   const { accessToken } = useAuth();
   const { t } = useLanguage();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const initialDashboard = getCachedData(CACHE_KEYS.ADMIN_DASHBOARD);
+  const [data, setData] = useState(initialDashboard);
+  const [loading, setLoading] = useState(!initialDashboard);
   const [error, setError] = useState('');
 
   // Unread Alerts Modal State
@@ -33,8 +35,10 @@ const Dashboard = () => {
   const [markingAll, setMarkingAll] = useState(false);
 
   // Fetch live dashboard analytics from Django REST API (GET /api/admin/dashboard/)
-  const fetchDashboardData = async () => {
-    setLoading(true);
+  const fetchDashboardData = async (silent = false) => {
+    if (!silent && !getCachedData(CACHE_KEYS.ADMIN_DASHBOARD)) {
+      setLoading(true);
+    }
     setError('');
     try {
       const res = await fetch(`${API_BASE_URL}/admin/dashboard/`, {
@@ -50,9 +54,12 @@ const Dashboard = () => {
 
       const result = await res.json();
       setData(result);
+      setCachedData(CACHE_KEYS.ADMIN_DASHBOARD, result);
     } catch (err) {
       console.error('Error fetching admin dashboard:', err);
-      setError(err.message || 'Unable to load dashboard statistics. Please try again.');
+      if (!getCachedData(CACHE_KEYS.ADMIN_DASHBOARD)) {
+        setError(err.message || 'Unable to load dashboard statistics. Please try again.');
+      }
     }
     setLoading(false);
   };
@@ -81,11 +88,18 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (accessToken) {
-      fetchDashboardData();
+      const cached = getCachedData(CACHE_KEYS.ADMIN_DASHBOARD);
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+        fetchDashboardData(true);
+      } else {
+        fetchDashboardData(false);
+      }
 
-      // Automatically refresh metrics when browser window regains focus
+      // Automatically refresh metrics silently when browser window regains focus
       const handleFocus = () => {
-        fetchDashboardData();
+        fetchDashboardData(true);
       };
       window.addEventListener('focus', handleFocus);
       return () => window.removeEventListener('focus', handleFocus);
@@ -107,7 +121,14 @@ const Dashboard = () => {
       });
       if (res.ok) {
         setAlerts((prev) => prev.filter((a) => a.id !== id));
-        fetchDashboardData();
+        invalidateCacheKeys([CACHE_KEYS.ADMIN_DASHBOARD]);
+        setData((prev) => prev ? {
+          ...prev,
+          summary: {
+            ...prev.summary,
+            unread_admin_notifications: Math.max(0, (prev.summary?.unread_admin_notifications || 0) - 1),
+          },
+        } : prev);
       }
     } catch (err) {
       console.error('Error marking notification read:', err);
@@ -126,7 +147,11 @@ const Dashboard = () => {
 
       if (res.ok) {
         setAlerts([]);
-        fetchDashboardData();
+        invalidateCacheKeys([CACHE_KEYS.ADMIN_DASHBOARD]);
+        setData((prev) => prev ? {
+          ...prev,
+          summary: { ...prev.summary, unread_admin_notifications: 0 },
+        } : prev);
       }
     } catch (err) {
       console.error('Error marking all notifications read:', err);

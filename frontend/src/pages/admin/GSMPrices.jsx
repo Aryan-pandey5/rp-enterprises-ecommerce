@@ -4,21 +4,38 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE_URL } from '../../services/api';
+import { CACHE_KEYS, getCachedData, setCachedData, invalidateGsmCaches } from '../../utils/swrCache';
 
 const FIXED_GSM_VALUES = [80, 90, 100, 120, 140];
+
+const buildGsmList = (data) => {
+  const gsmMap = {};
+  (data || []).forEach((item) => {
+    gsmMap[item.gsm] = item.price;
+  });
+  return FIXED_GSM_VALUES.map((g) => ({
+    gsm: g,
+    gsm_display: `${g} GSM`,
+    price: gsmMap[g] !== undefined ? String(gsmMap[g]) : '0.00',
+  }));
+};
 
 const GSMPrices = () => {
   const { accessToken } = useAuth();
   const { t } = useLanguage();
 
-  const [gsmPrices, setGsmPrices] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialGsm = getCachedData(CACHE_KEYS.ADMIN_GSM_PRICES);
+  const [gsmPrices, setGsmPrices] = useState(initialGsm ? buildGsmList(initialGsm) : []);
+  const [loading, setLoading] = useState(!initialGsm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  const fetchGsmPrices = async () => {
-    setLoading(true);
+  const fetchGsmPrices = async (silent = false) => {
+    const cached = getCachedData(CACHE_KEYS.ADMIN_GSM_PRICES);
+    if (!silent && !cached) {
+      setLoading(true);
+    }
     setError('');
     try {
       const res = await fetch(`${API_BASE_URL}/gsm-prices/`, {
@@ -30,30 +47,27 @@ const GSMPrices = () => {
 
       if (!res.ok) throw new Error('Failed to load global GSM prices.');
       const data = await res.json();
-      
-      // Ensure all 5 fixed GSMs exist in state
-      const gsmMap = {};
-      data.forEach(item => {
-        gsmMap[item.gsm] = item.price;
-      });
-
-      const initializedPrices = FIXED_GSM_VALUES.map(g => ({
-        gsm: g,
-        gsm_display: `${g} GSM`,
-        price: gsmMap[g] !== undefined ? String(gsmMap[g]) : '0.00'
-      }));
-
-      setGsmPrices(initializedPrices);
+      setCachedData(CACHE_KEYS.ADMIN_GSM_PRICES, data);
+      setGsmPrices(buildGsmList(data));
     } catch (err) {
       console.error('Error fetching GSM prices:', err);
-      setError(err.message || 'Failed to connect to backend server.');
+      if (!cached) {
+        setError(err.message || 'Failed to connect to backend server.');
+      }
     }
     setLoading(false);
   };
 
   useEffect(() => {
     if (accessToken) {
-      fetchGsmPrices();
+      const cached = getCachedData(CACHE_KEYS.ADMIN_GSM_PRICES);
+      if (cached) {
+        setGsmPrices(buildGsmList(cached));
+        setLoading(false);
+        fetchGsmPrices(true);
+      } else {
+        fetchGsmPrices(false);
+      }
     }
   }, [accessToken]);
 
@@ -104,19 +118,11 @@ const GSMPrices = () => {
       setSuccessMessage('Global GSM prices updated successfully! All Raw Material products now use these updated rates.');
       setTimeout(() => setSuccessMessage(''), 5000);
 
-      if (resData.gsm_prices) {
-        const gsmMap = {};
-        resData.gsm_prices.forEach((item) => {
-          gsmMap[item.gsm] = item.price;
-        });
-
-        setGsmPrices(
-          FIXED_GSM_VALUES.map((g) => ({
-            gsm: g,
-            gsm_display: `${g} GSM`,
-            price: gsmMap[g] !== undefined ? String(gsmMap[g]) : '0.00',
-          }))
-        );
+      invalidateGsmCaches();
+      const updatedList = Array.isArray(resData) ? resData : resData.gsm_prices;
+      if (updatedList) {
+        setCachedData(CACHE_KEYS.ADMIN_GSM_PRICES, updatedList);
+        setGsmPrices(buildGsmList(updatedList));
       }
     } catch (err) {
       setSaving(false);

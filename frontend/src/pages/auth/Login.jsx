@@ -54,7 +54,11 @@ const Login = () => {
         navigate(dest, { replace: true });
       }
     } else {
-      setError(result.error);
+      let msg = result.error || 'Login failed.';
+      if (msg.includes('<!doctype') || msg.includes('Unexpected token') || msg.includes('JSON')) {
+        msg = 'Server connection error: The backend database or service is temporarily unavailable. Please try again in a few seconds.';
+      }
+      setError(msg);
     }
   };
 

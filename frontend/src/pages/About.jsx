@@ -6,13 +6,9 @@ import {
   ShieldCheck, 
   Truck, 
   Users, 
-  CheckCircle2, 
   Award, 
-  Sparkles,
   HeartHandshake,
   TrendingUp,
-  Info,
-  Calendar,
   Check
 } from 'lucide-react';
 import { Link } from 'react-router-dom';

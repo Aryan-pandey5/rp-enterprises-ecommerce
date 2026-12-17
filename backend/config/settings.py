@@ -52,6 +52,7 @@ if os.environ.get('CLOUDINARY_CLOUD_NAME'):
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.gzip.GZipMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -81,15 +82,45 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 
-# Database
-# https://docs.djangoproject.com/en/6.1/ref/settings/#databases
+# Database (Cloud PostgreSQL via DATABASE_URL)
+if os.environ.get('RP_TEST_RUNNER') == '1':
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': ':memory:',
+            'CONN_MAX_AGE': None,
+        }
+    }
+else:
+    database_url = os.environ.get('DATABASE_URL')
+    if not database_url:
+        from django.core.exceptions import ImproperlyConfigured
+        raise ImproperlyConfigured("DATABASE_URL environment variable is required. Old SQLite/Supabase fallbacks are disabled.")
 
-DATABASES = {
-    'default': dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+    db_config = dj_database_url.parse(
+        database_url,
         conn_max_age=600,
         conn_health_checks=True,
     )
+    if 'postgresql' in db_config.get('ENGINE', ''):
+        db_config['DISABLE_SERVER_SIDE_CURSORS'] = True
+        db_options = db_config.setdefault('OPTIONS', {})
+        db_options.setdefault('connect_timeout', 10)
+
+    DATABASES = {
+        'default': db_config
+    }
+
+# Short-TTL in-memory cache for fast catalog & dashboard endpoints
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'rp-enterprises-cache',
+        'TIMEOUT': 60,
+        'OPTIONS': {
+            'MAX_ENTRIES': 1000,
+        },
+    }
 }
 
 
@@ -183,6 +214,7 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
+    'EXCEPTION_HANDLER': 'config.exceptions.custom_exception_handler',
 }
 
 from datetime import timedelta

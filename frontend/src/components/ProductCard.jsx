@@ -34,7 +34,7 @@ const ProductCard = ({ product }) => {
   }
 
   const rawImgUrl = product.image_url || product.image;
-  const displayImgUrl = getMediaUrl(rawImgUrl);
+  const displayImgUrl = getMediaUrl(rawImgUrl, { width: 600 });
 
   return (
     <div className="group bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-300 dark:hover:border-emerald-500 shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden">
@@ -46,6 +46,8 @@ const ProductCard = ({ product }) => {
             <img
               src={displayImgUrl}
               alt={product.name}
+              loading="lazy"
+              decoding="async"
               onError={() => setImgError(true)}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE_URL } from '../../services/api';
+import { CACHE_KEYS, getCachedData, setCachedData, invalidateCustomerCaches } from '../../utils/swrCache';
 import { 
   Users, 
   Search, 
@@ -24,14 +25,17 @@ const Customers = () => {
   const { accessToken } = useAuth();
   const { t } = useLanguage();
 
-  const [customers, setCustomers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-
   // Search & Sort state
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState('date_joined_desc'); // default: All Customers (Newest First)
+
+  const custCacheKey = `${CACHE_KEYS.ADMIN_CUSTOMERS}:${sortOption}:${searchQuery.trim()}`;
+  const initialCustomers = getCachedData(`${CACHE_KEYS.ADMIN_CUSTOMERS}:date_joined_desc:`);
+
+  const [customers, setCustomers] = useState(initialCustomers || []);
+  const [loading, setLoading] = useState(!initialCustomers);
+  const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
 
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -43,8 +47,12 @@ const Customers = () => {
   const [bulkLoading, setBulkLoading] = useState(false);
   const [bulkError, setBulkError] = useState('');
 
-  const fetchCustomers = async (search = searchQuery, sortOpt = sortOption) => {
-    setLoading(true);
+  const fetchCustomers = async (search = searchQuery, sortOpt = sortOption, silent = false) => {
+    const reqCacheKey = `${CACHE_KEYS.ADMIN_CUSTOMERS}:${sortOpt}:${search.trim()}`;
+    const cached = getCachedData(reqCacheKey);
+    if (!silent && !cached) {
+      setLoading(true);
+    }
     setError('');
 
     let sortParam = 'date_joined';
@@ -88,16 +96,26 @@ const Customers = () => {
 
       const data = await res.json();
       setCustomers(data);
+      setCachedData(reqCacheKey, data);
     } catch (err) {
       console.error('Error fetching customers:', err);
-      setError(err.message || 'Error connecting to backend server.');
+      if (!cached) {
+        setError(err.message || 'Error connecting to backend server.');
+      }
     }
     setLoading(false);
   };
 
   useEffect(() => {
     if (accessToken) {
-      fetchCustomers();
+      const cached = getCachedData(custCacheKey);
+      if (cached) {
+        setCustomers(cached);
+        setLoading(false);
+        fetchCustomers(searchQuery, sortOption, true);
+      } else {
+        fetchCustomers(searchQuery, sortOption, false);
+      }
     }
   }, [accessToken, sortOption]);
 
@@ -111,10 +129,11 @@ const Customers = () => {
     fetchCustomers('', sortOption);
   };
 
-  const handleCustomerAdded = (newCustomer) => {
+  const handleCustomerAdded = () => {
     setSuccessMessage(`Customer account created successfully.`);
     setTimeout(() => setSuccessMessage(''), 5000);
-    fetchCustomers();
+    invalidateCustomerCaches();
+    fetchCustomers(searchQuery, sortOption, true);
   };
 
   const handleDeleteConfirm = async () => {
@@ -139,10 +158,16 @@ const Customers = () => {
         throw new Error(data.error || 'Failed to delete customer.');
       }
 
+      const deletedId = customerToDelete.id;
       setSuccessMessage(data.message || `Customer '${customerToDelete.name}' deleted successfully. Historical orders preserved.`);
       setTimeout(() => setSuccessMessage(''), 5000);
       setCustomerToDelete(null);
-      fetchCustomers();
+      invalidateCustomerCaches();
+      setCustomers((prev) => {
+        const next = prev.filter((c) => c.id !== deletedId);
+        setCachedData(custCacheKey, next);
+        return next;
+      });
     } catch (err) {
       setDeleting(false);
       setError(err.message || 'Error deleting customer.');
@@ -154,7 +179,6 @@ const Customers = () => {
   const {
     selectedIds,
     isAllSelected,
-    isSomeSelected,
     selectAllRef,
     handleSelectAll,
     handleSelectRow,
@@ -181,11 +205,17 @@ const Customers = () => {
         throw new Error(data.error || 'Failed to bulk delete customer accounts.');
       }
 
+      const deletedSet = new Set(selectedIds);
       setSuccessMessage(data.message || `${data.deleted_count} customer account(s) deleted successfully.`);
       setTimeout(() => setSuccessMessage(''), 5000);
       clearSelection();
       setIsBulkModalOpen(false);
-      fetchCustomers();
+      invalidateCustomerCaches();
+      setCustomers((prev) => {
+        const next = prev.filter((c) => !deletedSet.has(c.id));
+        setCachedData(custCacheKey, next);
+        return next;
+      });
     } catch (err) {
       console.error('Error bulk deleting customer accounts:', err);
       setBulkError(err.message);

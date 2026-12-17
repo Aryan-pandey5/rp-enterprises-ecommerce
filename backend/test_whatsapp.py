@@ -29,9 +29,11 @@ def test_whatsapp_integration():
 
     # 1. Test Customer Signup without WhatsApp Credentials
     User.objects.filter(username="9111122222").delete()
+    User.objects.filter(email="anil.verma@example.com").delete()
     signup_data = {
         "name": "Anil Verma",
         "mobile_number": "9111122222",
+        "email": "anil.verma@example.com",
         "address": "78 GIDC Industrial Area, Vapi",
         "password": "Password123",
         "confirm_password": "Password123"
