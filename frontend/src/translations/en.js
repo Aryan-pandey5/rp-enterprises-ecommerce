@@ -170,6 +170,8 @@ export default {
   ourLeadership: "Our Leadership",
   founderTitle: "Founder — R.P. Enterprises",
   coFounderTitle: "Co-Founder",
+  headManager: "Head Manager",
+  headManagerTitle: "Head Manager — R.P. Enterprises",
   builtOnTrustTitle: "Built on Trust. Growing with You.",
   builtOnTrustSubtext: "From our beginning in 2019 to our growing product and service range today, R.P. Enterprises continues to move forward with one simple goal — to serve our customers better.",
   trustTagline: "R.P. Enterprises — Quality • Reliability • Trust",

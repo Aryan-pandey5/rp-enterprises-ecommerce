@@ -421,6 +421,20 @@ const About = () => {
                 </div>
               </div>
 
+              {/* Khushi Pandey */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-md p-5 flex items-center space-x-4">
+                <div className="h-20 w-20 rounded-xl bg-emerald-800 dark:bg-emerald-900 overflow-hidden shrink-0 border border-emerald-700/60 dark:border-emerald-700 flex items-center justify-center text-white text-lg font-black shadow-xs">
+                  KP
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/80 px-2 py-0.5 rounded">
+                    {t('headManager')}
+                  </span>
+                  <h4 className="text-base font-bold text-slate-900 dark:text-white">Khushi Pandey</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">{t('headManagerTitle')}</p>
+                </div>
+              </div>
+
             </div>
           </div>
         </section>

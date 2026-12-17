@@ -170,6 +170,8 @@ export default {
   ourLeadership: "हमारा नेतृत्व",
   founderTitle: "संस्थापक — R.P. Enterprises",
   coFounderTitle: "सह-संस्थापक",
+  headManager: "हेड मैनेजर",
+  headManagerTitle: "हेड मैनेजर — R.P. Enterprises",
   builtOnTrustTitle: "Built on Trust. Growing with You.",
   builtOnTrustSubtext: "2019 में हमारी शुरुआत से लेकर आज हमारे बढ़ते उत्पाद और सेवा श्रृंखला तक, R.P. Enterprises हमारे ग्राहकों की बेहतर सेवा करने के एक सरल लक्ष्य के साथ आगे बढ़ रहा है।",
   trustTagline: "R.P. Enterprises — Quality • Reliability • Trust",
