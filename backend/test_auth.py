@@ -55,6 +55,12 @@ def test_authentication():
     assert 'tokens' in res_login.data and 'access' in res_login.data['tokens'], "Tokens missing in login response"
     print("[OK] Customer login successful! JWT tokens returned.")
 
+    # 4b. Test Mobile Phone Formatted Login (+91 / spaces)
+    for formatted_mobile in ("98765 43210", "+91 9876543210", "09876543210"):
+        res_fmt = client.post('/api/auth/login/', {"mobile_number": formatted_mobile, "password": "SecurePassword123"}, format='json')
+        assert res_fmt.status_code == 200, f"Formatted login failed for {formatted_mobile}: {res_fmt.data}"
+    print("[OK] Phone-formatted mobile number logins (+91 / spaces / 0 prefix) passed.")
+
     # 5. Test Invalid Password Login Error
     bad_login_payload = {
         "mobile_number": "9876543210",

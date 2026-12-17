@@ -64,6 +64,13 @@ const Header = () => {
     }
   }, [isAuthenticated, accessToken, location.pathname]);
 
+  // Close mobile drawer automatically on route navigation
+  useEffect(() => {
+    setIsOpen(false);
+    setUserDropdown(false);
+    setLangDropdown(false);
+  }, [location.pathname]);
+
   // Click outside to close dropdowns for mobile/touch support
   useEffect(() => {
     const handleDocumentClick = (e) => {
@@ -95,27 +102,27 @@ const Header = () => {
   return (
     <header className="sticky top-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-emerald-100 dark:border-slate-800 shadow-xs transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
+        <div className="flex items-center justify-between h-20 gap-2">
           {/* Logo & Brand Name */}
-          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
-            <Link to="/" className="flex items-center space-x-2 sm:space-x-3 group">
+          <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
+            <Link to="/" className="flex items-center space-x-2 sm:space-x-3 group min-w-0">
               <img
                 src="/assets/logo.png"
                 alt="R.P. Enterprises Logo"
-                className="h-10 sm:h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
+                className="h-9 sm:h-12 w-auto object-contain shrink-0 transition-transform duration-200 group-hover:scale-105"
                 onError={(e) => {
                   e.target.style.display = "none";
                   e.target.nextSibling.style.display = "flex";
                 }}
               />
-              <div className="hidden h-10 w-10 bg-emerald-600 rounded-lg items-center justify-center text-white font-bold text-lg shadow-sm">
+              <div className="hidden h-9 w-9 sm:h-10 sm:w-10 bg-emerald-600 rounded-lg items-center justify-center text-white font-bold text-base sm:text-lg shadow-sm shrink-0">
                 RP
               </div>
-              <div className="flex flex-col">
-                <span className="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors truncate">
                   R.P. ENTERPRISES
                 </span>
-                <span className="text-[9px] sm:text-[10px] font-semibold tracking-wider text-emerald-600 dark:text-emerald-400 uppercase">
+                <span className="text-[9px] sm:text-[10px] font-semibold tracking-wider text-emerald-600 dark:text-emerald-400 uppercase truncate">
                   Disposable Products & Raw Material
                 </span>
               </div>
@@ -334,9 +341,33 @@ const Header = () => {
             )}
           </div>
 
-          {/* Mobile Menu Toggle Button */}
-          <div className="md:hidden flex items-center">
+          {/* Mobile Quick Actions & Menu Toggle Button */}
+          <div className="md:hidden flex items-center space-x-1.5 shrink-0">
+            <Link
+              to={isAuthenticated ? "/cart" : "/login"}
+              className="relative p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-700 transition-colors"
+              aria-label={t("cart")}
+            >
+              <ShoppingCart className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
+              {isAuthenticated && itemCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-emerald-700 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-xs">
+                  {itemCount}
+                </span>
+              )}
+            </Link>
+
+            {!isAuthenticated && (
+              <Link
+                to="/login"
+                className="inline-flex items-center space-x-1 bg-emerald-700 hover:bg-emerald-800 text-white px-2.5 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>{t("login")}</span>
+              </Link>
+            )}
+
             <button
+              type="button"
               onClick={() => setIsOpen(!isOpen)}
               className="p-2 rounded-xl text-slate-700 dark:text-slate-200 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors focus:outline-hidden cursor-pointer"
               aria-label="Toggle Navigation Menu"

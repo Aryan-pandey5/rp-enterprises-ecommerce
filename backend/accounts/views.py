@@ -1,4 +1,5 @@
 from decimal import Decimal
+import re
 from django.db import transaction
 from django.db.models import Sum, Count, Q, Value, DecimalField
 from django.db.models.functions import Coalesce
@@ -109,21 +110,52 @@ def login_api(request):
     """
     Customer Login API.
     Authenticates customer using mobile number (username) and password.
+    Handles common mobile input formats (spaces, hyphens, +91, leading 0).
     """
     try:
-        mobile_number = request.data.get('mobile_number', '').strip()
-        password = request.data.get('password', '')
+        raw_input = str(request.data.get('mobile_number', '')).strip()
+        password = str(request.data.get('password', ''))
 
-        if not mobile_number or not password:
+        if not raw_input or not password:
             return Response(
                 {"error": "Please provide both mobile number and password."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        user = authenticate(username=mobile_number, password=password)
+        cleaned = re.sub(r'[\s\-\(\)]', '', raw_input)
+        candidates = []
+        for val in (raw_input, cleaned):
+            if val and val not in candidates:
+                candidates.append(val)
+
+        if cleaned.startswith('+91') and len(cleaned) == 13:
+            candidates.append(cleaned[3:])
+        elif cleaned.startswith('91') and len(cleaned) == 12:
+            candidates.append(cleaned[2:])
+        elif cleaned.startswith('0') and len(cleaned) == 11:
+            candidates.append(cleaned[1:])
+        elif len(cleaned) == 10 and cleaned.isdigit():
+            candidates.append(f'+91{cleaned}')
+
+        user = None
+        matched_user_exists = False
+
+        for candidate in candidates:
+            if User.objects.filter(username=candidate).exists():
+                matched_user_exists = True
+            auth_user = authenticate(username=candidate, password=password)
+            if auth_user:
+                user = auth_user
+                break
+
+        if not user and not matched_user_exists:
+            profile_match = CustomerProfile.objects.select_related('user').filter(mobile_number__in=candidates).first()
+            if profile_match:
+                matched_user_exists = True
+                user = authenticate(username=profile_match.user.username, password=password)
 
         if not user:
-            if not User.objects.filter(username=mobile_number).exists():
+            if not matched_user_exists:
                 return Response(
                     {"error": "Mobile number is not registered. Please register first."},
                     status=status.HTTP_401_UNAUTHORIZED

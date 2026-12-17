@@ -119,6 +119,10 @@ const ProductDetail = () => {
       if (res && res.success) {
         setToastMessage(t('successAdded') || 'Product added to cart!');
         setTimeout(() => setToastMessage(''), 4000);
+      } else if (res?.unauthenticated) {
+        setAddingToCart(false);
+        navigate('/login', { state: { from: location } });
+        return;
       } else {
         alert(res?.error || 'Failed to add product to cart.');
       }

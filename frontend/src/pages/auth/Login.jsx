@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { Phone, Lock, LogIn, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Phone, Lock, LogIn, AlertCircle, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 
 // Customer Login Page
 const Login = () => {
   const [mobileNumber, setMobileNumber] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -16,14 +17,17 @@ const Login = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = location.state?.from?.pathname || '/';
+  const fromState = location.state?.from;
+  const from = fromState
+    ? `${fromState.pathname || '/'}${fromState.search || ''}${fromState.hash || ''}`
+    : '/';
 
   // Already logged-in user redirect check
   useEffect(() => {
     if (isAuthenticated && !authLoading) {
       if (user?.is_staff || user?.role === 'admin') {
         navigate('/admin/dashboard', { replace: true });
-      } else if (from && from !== '/login' && from !== '/admin/login') {
+      } else if (from && !from.startsWith('/login') && !from.startsWith('/admin/login')) {
         navigate(from, { replace: true });
       }
     }
@@ -50,7 +54,7 @@ const Login = () => {
       if (isAdmin) {
         navigate('/admin/dashboard', { replace: true });
       } else {
-        const dest = (from === '/login' || from === '/admin/login') ? '/' : from;
+        const dest = (from.startsWith('/login') || from.startsWith('/admin/login')) ? '/' : from;
         navigate(dest, { replace: true });
       }
     } else {
@@ -63,7 +67,7 @@ const Login = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-12 sm:py-16">
+    <div className="max-w-md mx-auto px-4 py-10 sm:py-16">
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-lg text-slate-900 dark:text-white">
         
         {/* Header */}
@@ -93,9 +97,15 @@ const Login = () => {
               <Phone className="w-5 h-5 text-slate-400 absolute left-3.5 top-3" />
               <input
                 type="text"
+                inputMode="tel"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder={t('enterMobileNumber')}
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
-                className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-medium transition-all"
+                className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-base sm:text-sm font-medium transition-all"
                 required
               />
             </div>
@@ -116,13 +126,25 @@ const Login = () => {
             <div className="relative">
               <Lock className="w-5 h-5 text-slate-400 absolute left-3.5 top-3" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-medium transition-all"
+                className="w-full pl-11 pr-11 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-base sm:text-sm font-medium transition-all"
                 required
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-2.5 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 

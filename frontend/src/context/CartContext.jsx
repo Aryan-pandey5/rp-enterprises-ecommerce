@@ -1,25 +1,25 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { useAuth } from './AuthContext';
-import { API_BASE_URL, safeParseResponse } from '../services/api';
+import { apiFetch, getAuthToken, safeParseResponse } from '../services/api';
 
 const CartContext = createContext(null);
 
 export const CartProvider = ({ children }) => {
-  const { accessToken, isAuthenticated } = useAuth();
+  const { accessToken, isAuthenticated, logout } = useAuth();
   const [cart, setCart] = useState({ items: [], total_items: 0, subtotal: 0.0 });
   const [loading, setLoading] = useState(false);
 
   // Fetch cart whenever user becomes authenticated
   const fetchCart = async () => {
-    if (!accessToken) return;
+    if (!getAuthToken()) return;
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/cart/`, {
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-      });
+      const res = await apiFetch('/cart/');
+      if (res.status === 401) {
+        logout();
+        setLoading(false);
+        return;
+      }
       const { ok, data } = await safeParseResponse(res);
       if (ok && data) {
         setCart(data);
@@ -40,15 +40,13 @@ export const CartProvider = ({ children }) => {
 
   // Add Item to Cart (supports productId, variantId, quantity, gsm)
   const addToCart = async (productId, variantId = null, quantity = 1, gsm = null) => {
-    if (!accessToken) return { success: false, error: 'Unauthenticated' };
-    
+    if (!isAuthenticated || !getAuthToken()) {
+      return { success: false, unauthenticated: true, error: 'Please login to add items to cart.' };
+    }
+
     try {
-      const res = await fetch(`${API_BASE_URL}/cart/items/`, {
+      const res = await apiFetch('/cart/items/', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
           product_id: productId,
           variant_id: variantId,
@@ -56,6 +54,11 @@ export const CartProvider = ({ children }) => {
           quantity,
         }),
       });
+
+      if (res.status === 401) {
+        logout();
+        return { success: false, unauthenticated: true, error: 'Session expired. Please login again.' };
+      }
 
       const { ok, data, error } = await safeParseResponse(res);
       if (!ok) {
@@ -71,17 +74,18 @@ export const CartProvider = ({ children }) => {
 
   // Update Cart Item Quantity
   const updateQuantity = async (itemId, quantity) => {
-    if (!accessToken || quantity < 1) return { success: false };
-    
+    if (!getAuthToken() || quantity < 1) return { success: false };
+
     try {
-      const res = await fetch(`${API_BASE_URL}/cart/items/${itemId}/`, {
+      const res = await apiFetch(`/cart/items/${itemId}/`, {
         method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({ quantity }),
       });
+
+      if (res.status === 401) {
+        logout();
+        return { success: false, unauthenticated: true, error: 'Session expired. Please login again.' };
+      }
 
       const { ok, data, error } = await safeParseResponse(res);
       if (!ok) throw new Error(data?.error || error || 'Failed to update quantity.');
@@ -95,15 +99,17 @@ export const CartProvider = ({ children }) => {
 
   // Remove Item from Cart
   const removeFromCart = async (itemId) => {
-    if (!accessToken) return { success: false };
-    
+    if (!getAuthToken()) return { success: false };
+
     try {
-      const res = await fetch(`${API_BASE_URL}/cart/items/${itemId}/delete/`, {
+      const res = await apiFetch(`/cart/items/${itemId}/delete/`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-        },
       });
+
+      if (res.status === 401) {
+        logout();
+        return { success: false, unauthenticated: true, error: 'Session expired. Please login again.' };
+      }
 
       const { ok, data, error } = await safeParseResponse(res);
       if (!ok) throw new Error(data?.error || error || 'Failed to remove item.');
@@ -117,14 +123,15 @@ export const CartProvider = ({ children }) => {
 
   // Clear Entire Cart
   const clearCart = async () => {
-    if (!accessToken) return;
+    if (!getAuthToken()) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/cart/clear/`, {
+      const res = await apiFetch('/cart/clear/', {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-        },
       });
+      if (res.status === 401) {
+        logout();
+        return;
+      }
       const { ok, data } = await safeParseResponse(res);
       if (ok && data?.cart) {
         setCart(data.cart);

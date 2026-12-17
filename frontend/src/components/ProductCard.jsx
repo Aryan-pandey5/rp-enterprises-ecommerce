@@ -12,7 +12,7 @@ const ProductCard = ({ product }) => {
   const [added, setAdded] = useState(false);
   const [cartError, setCartError] = useState('');
   const { t } = useLanguage();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, accessToken } = useAuth();
   const { addToCart } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
@@ -57,7 +57,7 @@ const ProductCard = ({ product }) => {
     e.preventDefault();
     e.stopPropagation();
 
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !accessToken) {
       navigate('/login', { state: { from: location } });
       return;
     }
@@ -72,6 +72,8 @@ const ProductCard = ({ product }) => {
       if (res && res.success) {
         setAdded(true);
         setTimeout(() => setAdded(false), 2000);
+      } else if (res?.unauthenticated) {
+        navigate('/login', { state: { from: location } });
       } else {
         setCartError(res?.error || 'Failed to add to cart.');
         setTimeout(() => setCartError(''), 3000);
@@ -217,9 +219,9 @@ const ProductCard = ({ product }) => {
         <div className="flex items-center gap-2">
           <Link
             to={`/products/${product.id}`}
-            className="flex-1 inline-flex items-center justify-center space-x-1.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all duration-200 shadow-xs whitespace-nowrap"
+            className="flex-1 min-w-0 inline-flex items-center justify-center space-x-1 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white px-2.5 sm:px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all duration-200 shadow-xs whitespace-nowrap"
           >
-            <span>{t('viewDetails')}</span>
+            <span className="truncate">{t('viewDetails')}</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform shrink-0" />
           </Link>
 
@@ -227,7 +229,7 @@ const ProductCard = ({ product }) => {
             type="button"
             onClick={handleAddToCart}
             disabled={!canAddToCart || adding}
-            className={`flex-1 inline-flex items-center justify-center space-x-1.5 px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all duration-200 shadow-xs whitespace-nowrap ${
+            className={`flex-1 min-w-0 inline-flex items-center justify-center space-x-1 px-2.5 sm:px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all duration-200 shadow-xs whitespace-nowrap ${
               !canAddToCart
                 ? 'bg-slate-200 dark:bg-slate-700/60 text-slate-400 dark:text-slate-500 cursor-not-allowed'
                 : added
@@ -242,7 +244,7 @@ const ProductCard = ({ product }) => {
             ) : (
               <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span>
+            <span className="truncate">
               {adding
                 ? t('processing')
                 : added

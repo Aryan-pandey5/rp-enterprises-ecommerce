@@ -4,25 +4,49 @@ import { invalidateAllStoreCache } from '../utils/swrCache';
 
 const AuthContext = createContext(null);
 
+const safeStorageGet = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const safeStorageSet = (key, value) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota/private mode failures
+  }
+};
+
+const safeStorageRemove = (key) => {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
 export const AuthProvider = ({ children }) => {
+  const [accessToken, setAccessToken] = useState(() => safeStorageGet('rp_access_token'));
+  const [refreshToken, setRefreshToken] = useState(() => safeStorageGet('rp_refresh_token'));
   const [user, setUser] = useState(() => {
     try {
-      const savedUser = localStorage.getItem('rp_user');
-      return savedUser ? JSON.parse(savedUser) : null;
+      const token = safeStorageGet('rp_access_token');
+      const savedUser = safeStorageGet('rp_user');
+      return token && savedUser ? JSON.parse(savedUser) : null;
     } catch {
       return null;
     }
   });
-
-  const [accessToken, setAccessToken] = useState(() => localStorage.getItem('rp_access_token') || null);
-  const [refreshToken, setRefreshToken] = useState(() => localStorage.getItem('rp_refresh_token') || null);
   const [loading, setLoading] = useState(true);
 
   // Logout handler
   const performLogout = () => {
-    localStorage.removeItem('rp_access_token');
-    localStorage.removeItem('rp_refresh_token');
-    localStorage.removeItem('rp_user');
+    safeStorageRemove('rp_access_token');
+    safeStorageRemove('rp_refresh_token');
+    safeStorageRemove('rp_user');
     invalidateAllStoreCache();
     setAccessToken(null);
     setRefreshToken(null);
@@ -32,61 +56,67 @@ export const AuthProvider = ({ children }) => {
   // Initialize & verify auth state on app load
   useEffect(() => {
     const initAuth = async () => {
-      const storedToken = localStorage.getItem('rp_access_token');
-      if (storedToken) {
-        try {
-          const res = await fetch(`${API_BASE_URL}/auth/me/`, {
-            headers: {
-              'Authorization': `Bearer ${storedToken}`,
-              'Content-Type': 'application/json',
-            },
-          });
-          const { ok, data } = await safeParseResponse(res);
-          if (ok && data?.user) {
-            setUser(data.user);
-            localStorage.setItem('rp_user', JSON.stringify(data.user));
-          } else if (res.status === 401) {
-            // Attempt silent token refresh before logging out
-            const storedRefresh = localStorage.getItem('rp_refresh_token');
-            if (storedRefresh) {
-              try {
-                const refreshRes = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ refresh: storedRefresh }),
-                });
-                const refreshParsed = await safeParseResponse(refreshRes);
-                if (refreshParsed.ok && refreshParsed.data?.access) {
-                  const newAccess = refreshParsed.data.access;
-                  localStorage.setItem('rp_access_token', newAccess);
-                  setAccessToken(newAccess);
-                  if (refreshParsed.data.refresh) {
-                    localStorage.setItem('rp_refresh_token', refreshParsed.data.refresh);
-                    setRefreshToken(refreshParsed.data.refresh);
-                  }
-                  const retryRes = await fetch(`${API_BASE_URL}/auth/me/`, {
-                    headers: {
-                      'Authorization': `Bearer ${newAccess}`,
-                      'Content-Type': 'application/json',
-                    },
-                  });
-                  const retryParsed = await safeParseResponse(retryRes);
-                  if (retryParsed.ok && retryParsed.data?.user) {
-                    setUser(retryParsed.data.user);
-                    localStorage.setItem('rp_user', JSON.stringify(retryParsed.data.user));
-                    setLoading(false);
-                    return;
-                  }
-                }
-              } catch (refreshErr) {
-                console.warn('Silent token refresh failed:', refreshErr);
-              }
-            }
-            performLogout();
-          }
-        } catch (err) {
-          console.warn('Auth verification network error:', err);
+      const storedToken = safeStorageGet('rp_access_token');
+      if (!storedToken) {
+        if (safeStorageGet('rp_user') || safeStorageGet('rp_refresh_token')) {
+          performLogout();
         }
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/me/`, {
+          headers: {
+            'Authorization': `Bearer ${storedToken}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        const { ok, data } = await safeParseResponse(res);
+        if (ok && data?.user) {
+          setUser(data.user);
+          safeStorageSet('rp_user', JSON.stringify(data.user));
+        } else if (res.status === 401) {
+          // Attempt silent token refresh before logging out
+          const storedRefresh = safeStorageGet('rp_refresh_token');
+          if (storedRefresh) {
+            try {
+              const refreshRes = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ refresh: storedRefresh }),
+              });
+              const refreshParsed = await safeParseResponse(refreshRes);
+              if (refreshParsed.ok && refreshParsed.data?.access) {
+                const newAccess = refreshParsed.data.access;
+                safeStorageSet('rp_access_token', newAccess);
+                setAccessToken(newAccess);
+                if (refreshParsed.data.refresh) {
+                  safeStorageSet('rp_refresh_token', refreshParsed.data.refresh);
+                  setRefreshToken(refreshParsed.data.refresh);
+                }
+                const retryRes = await fetch(`${API_BASE_URL}/auth/me/`, {
+                  headers: {
+                    'Authorization': `Bearer ${newAccess}`,
+                    'Content-Type': 'application/json',
+                  },
+                });
+                const retryParsed = await safeParseResponse(retryRes);
+                if (retryParsed.ok && retryParsed.data?.user) {
+                  setUser(retryParsed.data.user);
+                  safeStorageSet('rp_user', JSON.stringify(retryParsed.data.user));
+                  setLoading(false);
+                  return;
+                }
+              }
+            } catch (refreshErr) {
+              console.warn('Silent token refresh failed:', refreshErr);
+            }
+          }
+          performLogout();
+        }
+      } catch (err) {
+        console.warn('Auth verification network error:', err);
       }
       setLoading(false);
     };
@@ -97,9 +127,9 @@ export const AuthProvider = ({ children }) => {
   // Save tokens and user data synchronously to localStorage and React state
   const saveAuthData = (tokenData, userData) => {
     invalidateAllStoreCache();
-    localStorage.setItem('rp_access_token', tokenData.access);
-    localStorage.setItem('rp_refresh_token', tokenData.refresh);
-    localStorage.setItem('rp_user', JSON.stringify(userData));
+    safeStorageSet('rp_access_token', tokenData.access);
+    safeStorageSet('rp_refresh_token', tokenData.refresh);
+    safeStorageSet('rp_user', JSON.stringify(userData));
     setAccessToken(tokenData.access);
     setRefreshToken(tokenData.refresh);
     setUser(userData);
@@ -247,7 +277,7 @@ export const AuthProvider = ({ children }) => {
         signup,
         updateProfile,
         logout: performLogout,
-        isAuthenticated: !!user,
+        isAuthenticated: Boolean(user && accessToken),
       }}
     >
       {children}
