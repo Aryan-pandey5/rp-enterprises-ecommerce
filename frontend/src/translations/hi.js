@@ -26,6 +26,7 @@ export default {
 
   // Buttons & Actions
   addToCart: "कार्ट में जोड़ें",
+  addedToCart: "जोड़ा गया",
   buyNow: "अभी खरीदें",
   viewDetails: "विवरण देखें",
   search: "खोजें",

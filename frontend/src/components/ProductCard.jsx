@@ -1,12 +1,21 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Package, ArrowRight, Layers, Tag, CheckCircle2 } from 'lucide-react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Package, ArrowRight, Tag, CheckCircle2, ShoppingCart, Loader2 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 import { getMediaUrl } from '../services/api';
 
 const ProductCard = ({ product }) => {
   const [imgError, setImgError] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const [cartError, setCartError] = useState('');
   const { t } = useLanguage();
+  const { isAuthenticated } = useAuth();
+  const { addToCart } = useCart();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const isDisposable = product.category_type === 'DISPOSABLE';
   const variantCount = product.variants?.length || 0;
@@ -32,6 +41,47 @@ const ProductCard = ({ product }) => {
       priceDisplay = t('priceUnavailable');
     }
   }
+
+  const defaultVariant =
+    isDisposable && product.variants?.length > 0
+      ? product.variants.find((v) => v.is_active && v.stock > 0) ||
+        product.variants.find((v) => v.is_active) ||
+        product.variants[0]
+      : null;
+  const defaultGsm = !isDisposable
+    ? product.gsm || product.gsms?.[0]?.gsm || null
+    : null;
+  const canAddToCart = Boolean(product.is_active && isPriceAvailable);
+
+  const handleAddToCart = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: location } });
+      return;
+    }
+
+    if (!canAddToCart || adding) return;
+
+    setAdding(true);
+    setCartError('');
+    try {
+      const variantId = isDisposable && defaultVariant ? defaultVariant.id : null;
+      const res = await addToCart(product.id, variantId, 1, defaultGsm);
+      if (res && res.success) {
+        setAdded(true);
+        setTimeout(() => setAdded(false), 2000);
+      } else {
+        setCartError(res?.error || 'Failed to add to cart.');
+        setTimeout(() => setCartError(''), 3000);
+      }
+    } catch (err) {
+      setCartError(err.message || 'Failed to add to cart.');
+      setTimeout(() => setCartError(''), 3000);
+    }
+    setAdding(false);
+  };
 
   const rawImgUrl = product.image_url || product.image;
   const displayImgUrl = getMediaUrl(rawImgUrl, { width: 600 });
@@ -147,23 +197,60 @@ const ProductCard = ({ product }) => {
       </div>
 
       {/* Card Footer */}
-      <div className="p-5 pt-0 border-t border-slate-100/60 dark:border-slate-700/60 mt-4 flex items-center justify-between">
-        <div>
-          <span className="text-[10px] text-slate-400 dark:text-slate-400 font-bold uppercase tracking-wider block">
-            {t('price')}
-          </span>
-          <span className={`text-lg font-black ${isPriceAvailable ? 'text-slate-900 dark:text-white' : 'text-amber-700 dark:text-amber-400 text-xs'}`}>
-            {priceDisplay}
-          </span>
+      <div className="p-5 pt-3 border-t border-slate-100/60 dark:border-slate-700/60 mt-4 space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <div>
+            <span className="text-[10px] text-slate-400 dark:text-slate-400 font-bold uppercase tracking-wider block">
+              {t('price')}
+            </span>
+            <span className={`text-lg font-black ${isPriceAvailable ? 'text-slate-900 dark:text-white' : 'text-amber-700 dark:text-amber-400 text-xs'}`}>
+              {priceDisplay}
+            </span>
+          </div>
+          {cartError && (
+            <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 text-right">
+              {cartError}
+            </span>
+          )}
         </div>
 
-        <Link
-          to={`/products/${product.id}`}
-          className="inline-flex items-center space-x-1.5 bg-slate-900 dark:bg-slate-700 group-hover:bg-emerald-700 dark:group-hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all duration-200 shadow-xs"
-        >
-          <span>{t('viewDetails')}</span>
-          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            to={`/products/${product.id}`}
+            className="flex-1 inline-flex items-center justify-center space-x-1.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all duration-200 shadow-xs whitespace-nowrap"
+          >
+            <span>{t('viewDetails')}</span>
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform shrink-0" />
+          </Link>
+
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={!canAddToCart || adding}
+            className={`flex-1 inline-flex items-center justify-center space-x-1.5 px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all duration-200 shadow-xs whitespace-nowrap ${
+              !canAddToCart
+                ? 'bg-slate-200 dark:bg-slate-700/60 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                : added
+                ? 'bg-emerald-600 text-white cursor-pointer'
+                : 'bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white cursor-pointer'
+            } disabled:opacity-70`}
+          >
+            {adding ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : added ? (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>
+              {adding
+                ? t('processing')
+                : added
+                ? t('addedToCart')
+                : t('addToCart')}
+            </span>
+          </button>
+        </div>
       </div>
 
     </div>

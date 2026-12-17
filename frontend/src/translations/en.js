@@ -26,6 +26,7 @@ export default {
 
   // Buttons & Actions
   addToCart: "Add to Cart",
+  addedToCart: "Added",
   buyNow: "Buy Now",
   viewDetails: "View Details",
   search: "Search",

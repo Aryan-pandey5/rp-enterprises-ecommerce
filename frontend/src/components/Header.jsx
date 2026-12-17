@@ -31,7 +31,7 @@ const Header = () => {
   const { user, isAuthenticated, accessToken, logout } = useAuth();
   const { itemCount } = useCart();
   const { toggleTheme, isDark } = useTheme();
-  const { language, setLanguage, t } = useLanguage();
+  const { language, setLanguage, t, isHindi } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
 
