@@ -78,7 +78,9 @@ const CategoryFormModal = ({ isOpen, onClose, onCategorySaved, categoryToEdit = 
       }
 
       const returnedCategory = data.category || data;
-      onCategorySaved(returnedCategory, isEditing);
+      if (typeof onCategorySaved === 'function') {
+        onCategorySaved(returnedCategory, isEditing);
+      }
       onClose();
     } catch (err) {
       setSubmitting(false);

@@ -596,7 +596,7 @@ const Products = () => {
       <CategoryFormModal
         isOpen={isCategoryModalOpen}
         onClose={() => setIsCategoryModalOpen(false)}
-        onCategoryCreated={() => {
+        onCategorySaved={() => {
           invalidateCategoryCaches();
           fetchCategories();
           fetchProducts(true);
