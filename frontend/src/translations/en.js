@@ -107,6 +107,7 @@ export default {
   // About Page Full Original Keys
   established2019: "Established 2019 — R.P. Enterprises",
   aboutHeroTitle: "About R.P. Enterprises",
+  aboutHeading: "to R.P. Enterprises",
   aboutHeroSubtitle: "Quality paper disposable products and premium raw materials direct from the manufacturer.",
   companyBeginningText: "R.P. Enterprises was established in 2019, initially dealing primarily in disposable products for local businesses and bulk distribution.",
   
@@ -127,7 +128,9 @@ export default {
   rawMaterialOfferDesc: "R.P. Enterprises provides top-quality raw materials for disposable-product manufacturing, including high GSM paper rolls, PE reels, and our automatic GSM pricing system.",
 
   whyChooseUsTitle: "Why Choose R.P. Enterprises?",
+  whyChooseUs: "Direct Factory Value",
   whyChooseUsSubtext: "Built on six core pillars of operational excellence and customer satisfaction.",
+  whyChooseUsDesc: "Transparent local & bulk dispatch guidelines for every order.",
   qualityTitle: "Quality",
   qualityDesc: "Manufactured using premium food-grade materials with strict quality control standards.",
   reliabilityTitle: "Reliability",
@@ -145,6 +148,7 @@ export default {
   teamInfoDesc: "R.P. Enterprises currently has a team of 10 employees working across different business operations.",
 
   deliveryServiceTitle: "Delivery & Service Policy",
+  deliveryService: "Reliable Delivery",
   disposableDeliveryTitle: "Disposable Product Delivery",
   disposableDeliveryDesc: "For bulk disposable-product orders within a 10 km range, we provide free delivery subject to applicable conditions. Beyond 10 km, standard delivery charges apply.",
   rawMaterialDeliveryTitle: "Raw Material Delivery",
@@ -162,12 +166,14 @@ export default {
   summaryRule5: "Eligible large order → Company may bear 50% delivery cost",
 
   ourCommitmentTitle: "Our Commitment",
+  ourCommitment: "Quality Commitment",
   ourCommitmentDesc: "At R.P. Enterprises, we build long-term relationships by putting quality, fair value, and reliable service at the heart of our operations.",
 
   growingTogetherTitle: "Growing Together",
   growingTogetherDesc: "Started in 2019 with disposable products → Expanded in 2020 into raw materials → Today offering disposable products, raw materials, delivery support, and a growing team of 10 employees.",
 
   ourLeadership: "Our Leadership",
+  leadershipGreeting: "Dedicated leadership guiding quality manufacturing and customer trust since 2019.",
   founderTitle: "Founder — R.P. Enterprises",
   coFounderTitle: "Co-Founder",
   headManager: "Head Manager",

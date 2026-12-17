@@ -107,6 +107,7 @@ export default {
   // About Page Full Original Keys
   established2019: "स्थापना 2019 — R.P. Enterprises",
   aboutHeroTitle: "About R.P. Enterprises",
+  aboutHeading: "R.P. Enterprises में",
   aboutHeroSubtitle: "निर्माता से सीधे गुणवत्ता वाले पेपर डिस्पोजेबल उत्पाद और प्रीमियम रॉ मटेरियल।",
   companyBeginningText: "R.P. Enterprises की स्थापना 2019 में हुई थी, जो शुरुआत में मुख्य रूप से स्थानीय व्यवसायों और थोक वितरण के लिए डिस्पोजेबल उत्पादों का व्यवसाय करती थी।",
   
@@ -127,7 +128,9 @@ export default {
   rawMaterialOfferDesc: "R.P. Enterprises डिस्पोजेबल-उत्पाद निर्माण इकाइयों के लिए उच्च गुणवत्ता वाले रॉ मटेरियल प्रदान करता है, जिसमें उच्च GSM पेपर रोल, PE रील और स्वचालित GSM मूल्य प्रणाली शामिल है।",
 
   whyChooseUsTitle: "R.P. Enterprises क्यों चुनें?",
+  whyChooseUs: "सीधे फ़ैक्टरी मूल्य",
   whyChooseUsSubtext: "उत्कृष्टता और ग्राहक संतुष्टि के छह मुख्य स्तंभों पर निर्मित।",
+  whyChooseUsDesc: "हर ऑर्डर के लिए पारदर्शी स्थानीय और थोक डिलीवरी दिशानिर्देश।",
   qualityTitle: "गुणवत्ता",
   qualityDesc: "सख्त गुणवत्ता नियंत्रण मानकों के साथ प्रीमियम फ़ूड-ग्रेड सामग्री का उपयोग करके निर्मित।",
   reliabilityTitle: "विश्वसनीयता",
@@ -145,6 +148,7 @@ export default {
   teamInfoDesc: "R.P. Enterprises के पास वर्तमान में विभिन्न व्यावसायिक संचालन में काम करने वाले 10 कर्मचारियों की एक टीम है।",
 
   deliveryServiceTitle: "डिलीवरी और सेवा नीति",
+  deliveryService: "विश्वसनीय डिलीवरी",
   disposableDeliveryTitle: "डिस्पोजेबल उत्पाद डिलीवरी",
   disposableDeliveryDesc: "10 किमी के दायरे में बल्क डिस्पोजेबल-उत्पाद ऑर्डर के लिए, हम लागू शर्तों के अधीन मुफ्त डिलीवरी प्रदान करते हैं। 10 किमी से अधिक मानक डिलीवरी शुल्क लागू होते हैं।",
   rawMaterialDeliveryTitle: "रॉ मटेरियल डिलीवरी",
@@ -162,12 +166,14 @@ export default {
   summaryRule5: "पात्र बड़ा ऑर्डर → कंपनी 50% डिलीवरी लागत वहन कर सकती है",
 
   ourCommitmentTitle: "हमारी प्रतिबद्धता",
+  ourCommitment: "गुणवत्ता प्रतिबद्धता",
   ourCommitmentDesc: "R.P. Enterprises में, हम अपने संचालन के केंद्र में गुणवत्ता, निष्पक्ष मूल्य और विश्वसनीय सेवा रखकर दीर्घकालिक संबंधों का निर्माण करते हैं।",
 
   growingTogetherTitle: "साथ मिलकर बढ़ना",
   growingTogetherDesc: "2019 में डिस्पोजेबल उत्पादों के साथ शुरुआत → 2020 में रॉ मटेरियल में विस्तार → आज डिस्पोजेबल उत्पाद, रॉ मटेरियल, डिलीवरी सहायता और 10 कर्मचारियों की बढ़ती टीम की पेशकश।",
 
   ourLeadership: "हमारा नेतृत्व",
+  leadershipGreeting: "2019 से गुणवत्ता निर्माण और ग्राहक विश्वास का मार्गदर्शन करने वाला समर्पित नेतृत्व।",
   founderTitle: "संस्थापक — R.P. Enterprises",
   coFounderTitle: "सह-संस्थापक",
   headManager: "हेड मैनेजर",
