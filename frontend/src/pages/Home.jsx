@@ -1,5 +1,6 @@
 import React from 'react';
 import CategoryCard from '../components/CategoryCard';
+import RawMaterialGsmTicker from '../components/RawMaterialGsmTicker';
 import { useLanguage } from '../context/LanguageContext';
 import { Package, Layers, ShieldCheck, Truck, Cpu, ArrowRight } from 'lucide-react';
 
@@ -28,7 +29,8 @@ const Home = () => {
     <div className="space-y-16 pb-16">
       
       {/* Hero Banner Section */}
-      <section className="relative bg-gradient-to-b from-emerald-900 via-slate-900 to-slate-900 text-white pt-16 pb-20 px-4 sm:px-6 lg:px-8 rounded-b-3xl shadow-lg">
+      <section className="relative bg-gradient-to-b from-emerald-900 via-slate-900 to-slate-900 text-white pt-6 sm:pt-8 pb-20 px-4 sm:px-6 lg:px-8 rounded-b-3xl shadow-lg">
+        <RawMaterialGsmTicker />
         <div className="max-w-7xl mx-auto">
           
           <div className="text-center max-w-3xl mx-auto space-y-6">

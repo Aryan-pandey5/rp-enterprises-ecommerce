@@ -358,5 +358,10 @@ export default {
   passwordsDoNotMatch: "पासवर्ड मेल नहीं खाते हैं।",
   enterOldPassword: "वर्तमान पासवर्ड दर्ज करें",
   enterNewPassword: "नया पासवर्ड दर्ज करें (न्यूनतम 6 अक्षर)",
+
+  // Home Page Live GSM Ticker
+  liveGsmRates: "लाइव GSM रेट",
+  rawMaterialGsmRateMsg: "रॉ मटेरियल का GSM अनुसार रेट",
+  tapToExploreRawMaterials: "रॉ मटेरियल देखें",
 };
 

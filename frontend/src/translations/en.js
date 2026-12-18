@@ -358,5 +358,10 @@ export default {
   passwordsDoNotMatch: "Passwords do not match.",
   enterOldPassword: "Enter current password",
   enterNewPassword: "Enter new password (min 6 characters)",
+
+  // Home Page Live GSM Ticker
+  liveGsmRates: "Live GSM Rates",
+  rawMaterialGsmRateMsg: "Raw Materials Price by GSM",
+  tapToExploreRawMaterials: "Explore Raw Materials",
 };
 

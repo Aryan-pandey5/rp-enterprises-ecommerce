@@ -16,6 +16,7 @@ export const CACHE_KEYS = {
   ADMIN_GSM_PRICES: 'admin_gsm_prices',
   SHOP_CATEGORIES: 'shop_categories',
   SHOP_PRODUCTS: 'shop_products',
+  PUBLIC_GSM_PRICES: 'public_gsm_prices',
   PRODUCT_DETAIL: 'product_detail',
   MY_ORDERS: 'my_orders',
 };
@@ -134,6 +135,7 @@ export const invalidateCustomerCaches = () => {
 export const invalidateGsmCaches = () => {
   invalidateCacheKeys([
     CACHE_KEYS.ADMIN_GSM_PRICES,
+    CACHE_KEYS.PUBLIC_GSM_PRICES,
     CACHE_KEYS.ADMIN_PRODUCTS,
     CACHE_KEYS.SHOP_PRODUCTS,
     CACHE_KEYS.PRODUCT_DETAIL,
