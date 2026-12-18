@@ -143,11 +143,6 @@ const Cart = () => {
                               Size: {item.size}
                             </span>
                           )}
-                          {item.weight_display && (
-                            <span className="text-[10px] text-indigo-700 dark:text-indigo-400 font-semibold bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded">
-                              Weight: {item.weight_display}
-                            </span>
-                          )}
                         </div>
 
                         <Link 

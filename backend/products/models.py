@@ -67,15 +67,15 @@ class Product(models.Model):
     @property
     def calculated_price(self):
         """
-        Dynamically calculates the Raw Material price: Current GSM Price per kg * Weight (kg).
+        Resolves the Raw Material price directly from the Global GSM Price for the product's GSM.
         Returns Decimal or None if GSM price is unconfigured / 0.
         For Disposable products, returns base_price.
         """
         if self.category and self.category.category_type == 'RAW_MATERIAL':
-            if self.gsm and self.weight and self.weight > 0:
+            if self.gsm:
                 global_obj = GlobalGSMPrice.objects.filter(gsm=self.gsm).first()
                 if global_obj and global_obj.price > 0:
-                    return (global_obj.price * Decimal(str(self.weight))).quantize(Decimal('0.01'))
+                    return Decimal(str(global_obj.price)).quantize(Decimal('0.01'))
             return None
         return self.base_price
 

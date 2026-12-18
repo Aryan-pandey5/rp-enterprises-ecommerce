@@ -53,6 +53,8 @@ class CartItemSerializer(serializers.ModelSerializer):
         return None
 
     def get_weight_display(self, obj):
+        if obj.product and obj.product.category and obj.product.category.category_type == 'RAW_MATERIAL':
+            return None
         if obj.product and obj.product.weight is not None:
             w_str = f"{obj.product.weight:g}" if hasattr(obj.product.weight, '__format__') else str(obj.product.weight)
             return f"{w_str} kg"
@@ -67,11 +69,10 @@ class CartItemSerializer(serializers.ModelSerializer):
     def get_unit_price(self, obj):
         if obj.product and obj.product.category and obj.product.category.category_type == 'RAW_MATERIAL':
             gsm_val = obj.gsm or obj.product.gsm
-            weight_val = obj.product.weight
-            if gsm_val and weight_val:
+            if gsm_val:
                 rate = _resolve_gsm_price_map(self.context, self).get(gsm_val)
                 if rate is not None and rate > 0:
-                    return float((Decimal(str(rate)) * Decimal(str(weight_val))).quantize(Decimal('0.01')))
+                    return float(Decimal(str(rate)).quantize(Decimal('0.01')))
             return 0.0
 
         if obj.variant:
@@ -103,11 +104,10 @@ class CartSerializer(serializers.ModelSerializer):
             prod = item.product
             if prod and prod.category and prod.category.category_type == 'RAW_MATERIAL':
                 gsm_val = item.gsm or prod.gsm
-                weight_val = prod.weight
-                if gsm_val and weight_val:
+                if gsm_val:
                     rate = gsm_map.get(gsm_val)
                     if rate is not None and rate > 0:
-                        item_price = (Decimal(str(rate)) * Decimal(str(weight_val))).quantize(Decimal('0.01'))
+                        item_price = Decimal(str(rate)).quantize(Decimal('0.01'))
                     else:
                         item_price = Decimal('0.00')
                 else:

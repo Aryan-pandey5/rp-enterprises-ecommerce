@@ -32,8 +32,8 @@ const ProductCard = ({ product }) => {
     const minPrice = prices.length ? Math.min(...prices) : 0;
     priceDisplay = `₹${minPrice.toFixed(2)}`;
   } else {
-    // Raw Material product automatic price calculation
-    const calcPrice = product.calculated_price || product.price;
+    // Raw Material product price according to GSM
+    const calcPrice = product.price || product.calculated_price;
     if (calcPrice && parseFloat(calcPrice) > 0) {
       priceDisplay = `₹${parseFloat(calcPrice).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
     } else {
@@ -169,12 +169,6 @@ const ProductCard = ({ product }) => {
                 <div className="flex justify-between items-center text-slate-600 dark:text-slate-300">
                   <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-400">{t('size')}:</span>
                   <span className="font-bold text-slate-800 dark:text-slate-200">{product.size}</span>
-                </div>
-              )}
-              {product.weight_display && (
-                <div className="flex justify-between items-center text-slate-600 dark:text-slate-300">
-                  <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-400">{t('weight')}:</span>
-                  <span className="font-bold text-indigo-700 dark:text-indigo-400">{product.weight_display}</span>
                 </div>
               )}
               {product.gsm_display && (

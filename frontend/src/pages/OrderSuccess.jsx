@@ -3,7 +3,8 @@ import { useParams, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { API_BASE_URL } from '../services/api';
-import { CheckCircle2, Package, ArrowRight, FileText, MapPin, Phone, Loader2 } from 'lucide-react';
+import { buildOrderWhatsAppUrl } from '../utils/whatsappOrder';
+import { CheckCircle2, Package, ArrowRight, FileText, MapPin, Phone, Loader2, MessageCircle } from 'lucide-react';
 
 // Order Success Confirmation Page component
 const OrderSuccess = () => {
@@ -14,6 +15,8 @@ const OrderSuccess = () => {
 
   const [order, setOrder] = useState(location.state?.order || null);
   const [loading, setLoading] = useState(!order);
+  const whatsappAutoOpened = location.state?.whatsappAutoOpened;
+  const whatsappUrl = order ? buildOrderWhatsAppUrl(order) : '';
 
   useEffect(() => {
     // If order state wasn't passed through location, fetch from API
@@ -120,11 +123,29 @@ const OrderSuccess = () => {
             <span className="text-xl text-emerald-800">₹{parseFloat(order.total_amount).toFixed(2)}</span>
           </div>
 
+          {whatsappAutoOpened === false && (
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 font-medium">
+              Browser blocked the automatic WhatsApp tab. Please click <strong>Send Order on WhatsApp</strong> below to share your order details.
+            </p>
+          )}
+
         </div>
       )}
 
       {/* Navigation CTA Buttons */}
       <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+        {whatsappUrl && (
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-6 py-3.5 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-xs rounded-xl shadow-md transition-colors"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>Send Order on WhatsApp</span>
+          </a>
+        )}
+
         <Link
           to="/orders"
           className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-6 py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md transition-colors"

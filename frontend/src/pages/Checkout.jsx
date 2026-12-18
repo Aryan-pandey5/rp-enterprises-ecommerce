@@ -5,6 +5,7 @@ import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
 import { API_BASE_URL, getMediaUrl, safeParseResponse } from '../services/api';
 import { invalidateOrderCaches } from '../utils/swrCache';
+import { buildOrderWhatsAppUrl } from '../utils/whatsappOrder';
 import { 
   ShoppingBag, 
   MapPin, 
@@ -81,6 +82,10 @@ const Checkout = () => {
         throw new Error(data?.error || error || 'Failed to place order.');
       }
 
+      // Open admin WhatsApp with full pre-filled order details
+      const whatsappUrl = buildOrderWhatsAppUrl(data.order);
+      const waWindow = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+
       // Invalidate cached orders, dashboard & stock caches after successful checkout
       invalidateOrderCaches();
 
@@ -88,7 +93,9 @@ const Checkout = () => {
       await fetchCart();
 
       // Navigate customer to Order Success page
-      navigate(`/order-success/${data.order.id}`, { state: { order: data.order } });
+      navigate(`/order-success/${data.order.id}`, {
+        state: { order: data.order, whatsappAutoOpened: Boolean(waWindow) },
+      });
     } catch (err) {
       setErrorMessage(err.message);
     }

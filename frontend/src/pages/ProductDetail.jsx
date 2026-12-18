@@ -98,7 +98,7 @@ const ProductDetail = () => {
 
   const isRawMaterial = product?.category_type === 'RAW_MATERIAL';
   const displayPrice = isRawMaterial 
-    ? (product?.calculated_price || product?.price || 0)
+    ? (product?.price || product?.calculated_price || 0)
     : (selectedVariant ? selectedVariant.price : product?.base_price || 0);
 
   const isPriceValid = displayPrice && parseFloat(displayPrice) > 0;
@@ -240,10 +240,7 @@ const ProductDetail = () => {
           <div className="bg-slate-50 dark:bg-slate-800/60 p-5 rounded-2xl border border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
             <div>
               <span className="text-xs text-slate-400 dark:text-slate-400 font-bold uppercase tracking-wider block">
-                {isRawMaterial 
-                  ? t('calculatedPrice')
-                  : t('price')
-                }
+                {t('price')}
               </span>
               <span className={`text-3xl font-black ${isPriceValid ? 'text-slate-900 dark:text-white' : 'text-amber-700 dark:text-amber-400 text-lg'}`}>
                 {isPriceValid ? `₹${parseFloat(displayPrice).toFixed(2)}` : t('priceUnavailable')}
@@ -281,20 +278,8 @@ const ProductDetail = () => {
                 </div>
 
                 <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/60">
-                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider block">{t('weight')}</span>
-                  <span className="text-sm font-bold text-indigo-700 dark:text-indigo-400">{product.weight_display || 'N/A'}</span>
-                </div>
-
-                <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/60">
                   <span className="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider block">GSM</span>
                   <span className="text-sm font-bold text-indigo-900 dark:text-indigo-300">{product.gsm_display || 'N/A'}</span>
-                </div>
-
-                <div className="bg-white dark:bg-slate-800 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/60">
-                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider block">{t('pricePerKg')}</span>
-                  <span className="text-sm font-bold text-slate-900 dark:text-white">
-                    {product.gsm_price_per_kg ? `₹${parseFloat(product.gsm_price_per_kg).toFixed(2)}/kg` : 'N/A'}
-                  </span>
                 </div>
               </div>
             </div>

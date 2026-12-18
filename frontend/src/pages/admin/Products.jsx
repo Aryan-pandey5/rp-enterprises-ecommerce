@@ -429,9 +429,8 @@ const Products = () => {
                   <th className="py-3.5 px-6">Product</th>
                   <th className="py-3.5 px-4">Category</th>
                   <th className="py-3.5 px-4">Size</th>
-                  <th className="py-3.5 px-4">Weight</th>
                   <th className="py-3.5 px-4">GSM</th>
-                  <th className="py-3.5 px-4">Price / Calculated</th>
+                  <th className="py-3.5 px-4">Price</th>
                   <th className="py-3.5 px-4">Availability</th>
                   <th className="py-3.5 px-6 text-right">Actions</th>
                 </tr>
@@ -498,11 +497,6 @@ const Products = () => {
                       {/* Size */}
                       <td className="py-4 px-4 text-xs font-semibold text-slate-700 dark:text-slate-300">
                         {prod.size || '—'}
-                      </td>
-
-                      {/* Weight */}
-                      <td className="py-4 px-4 text-xs font-bold text-indigo-700 dark:text-indigo-400">
-                        {isRawMat ? (prod.weight_display || (prod.weight ? `${prod.weight} kg` : '—')) : '—'}
                       </td>
 
                       {/* GSM */}

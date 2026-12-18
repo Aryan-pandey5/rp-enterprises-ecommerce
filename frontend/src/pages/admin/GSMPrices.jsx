@@ -176,7 +176,7 @@ const GSMPrices = () => {
         <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
           <h2 className="text-base font-black text-slate-900 dark:text-white">Standard Fixed GSM Rate Card</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Updating a price here will immediately recalculate prices across all raw material catalog items assigned to that GSM.
+            Updating a price here will immediately update prices across all raw material catalog items assigned to that GSM.
           </p>
         </div>
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, PackagePlus, Plus, Trash2, Image as ImageIcon, AlertCircle, Calculator, Zap, Loader2 } from 'lucide-react';
+import { X, PackagePlus, Plus, Trash2, Image as ImageIcon, AlertCircle, Tag, Zap, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL, getMediaUrl } from '../services/api';
 import { compressImage, formatFileSize } from '../utils/imageCompressor';
@@ -14,7 +14,6 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
     name: '',
     category: '',
     size: '',
-    weight: '',
     gsm: 100,
     base_price: '0.00',
     description: '',
@@ -63,7 +62,6 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
         name: productToEdit.name || '',
         category: productToEdit.category || (categories[0]?.id || ''),
         size: productToEdit.size || '',
-        weight: productToEdit.weight ? String(productToEdit.weight) : '',
         gsm: productToEdit.gsm || (productToEdit.gsms?.[0]?.gsm || 100),
         base_price: productToEdit.base_price || '0.00',
         description: productToEdit.description || '',
@@ -81,7 +79,6 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
         name: '',
         category: categories[0]?.id || '',
         size: '',
-        weight: '',
         gsm: 100,
         base_price: '0.00',
         description: '',
@@ -104,13 +101,9 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
   const selectedCategory = categories.find((c) => c.id === parseInt(formData.category));
   const isRawMaterial = selectedCategory?.category_type === 'RAW_MATERIAL';
 
-  // Live GSM Rate and Calculated Price calculation
+  // Live GSM Price lookup from Central GSM Pricing
   const currentGsmObj = globalGsmPrices.find((g) => g.gsm === parseInt(formData.gsm));
   const currentGsmRate = currentGsmObj ? parseFloat(currentGsmObj.price || 0) : 0;
-  const weightNum = parseFloat(formData.weight || 0);
-  const calculatedPricePreview = (currentGsmRate > 0 && weightNum > 0) 
-    ? (currentGsmRate * weightNum).toFixed(2) 
-    : null;
 
   const handleImageChange = async (e) => {
     const file = e.target.files[0];
@@ -221,13 +214,8 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
       }
     }
 
-    // Validation for Raw Material products (Weight must be numeric and > 0)
+    // Validation for Raw Material products
     if (isRawMaterial) {
-      const parsedWeight = parseFloat(formData.weight);
-      if (isNaN(parsedWeight) || parsedWeight <= 0) {
-        setError('Weight must be greater than 0 kg.');
-        return;
-      }
       if (!formData.gsm) {
         setError('Please select a GSM option for this raw material product.');
         return;
@@ -241,7 +229,6 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
       dataPayload.append('name', formData.name);
       dataPayload.append('category', formData.category);
       dataPayload.append('size', formData.size);
-      dataPayload.append('weight', isRawMaterial ? formData.weight : '');
       dataPayload.append('gsm', isRawMaterial ? formData.gsm : '');
       dataPayload.append('base_price', isRawMaterial ? '0.00' : formData.base_price);
       dataPayload.append('description', formData.description);
@@ -371,41 +358,23 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
             </div>
 
             {isRawMaterial ? (
-              <>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Weight (kg) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="e.g. 25"
-                    value={formData.weight}
-                    onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    GSM *
-                  </label>
-                  <select
-                    value={formData.gsm}
-                    onChange={(e) => setFormData({ ...formData, gsm: parseInt(e.target.value) })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium bg-white"
-                    required
-                  >
-                    {FIXED_GSM_CHOICES.map((gsmVal) => (
-                      <option key={gsmVal} value={gsmVal}>
-                        {gsmVal} GSM
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  GSM *
+                </label>
+                <select
+                  value={formData.gsm}
+                  onChange={(e) => setFormData({ ...formData, gsm: parseInt(e.target.value) })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
+                  required
+                >
+                  {FIXED_GSM_CHOICES.map((gsmVal) => (
+                    <option key={gsmVal} value={gsmVal}>
+                      {gsmVal} GSM
+                    </option>
+                  ))}
+                </select>
+              </div>
             ) : (
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -494,37 +463,37 @@ const ProductFormModal = ({ isOpen, onClose, productToEdit, categories, onProduc
 
           {/* SECTION SPECIFIC PRICING / GSM PREVIEW */}
           {isRawMaterial ? (
-            /* RAW MATERIAL AUTOMATIC GSM PRICING PREVIEW */
-            <div className="border-t border-slate-200 pt-6 space-y-4">
+            /* RAW MATERIAL GSM PRICE PREVIEW */
+            <div className="border-t border-slate-200 dark:border-slate-800 pt-6 space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
-                  <span>Automatic GSM Price Calculation</span>
-                  <span className="text-[10px] bg-indigo-100 text-indigo-800 font-extrabold px-2 py-0.5 rounded">Auto-Calculated</span>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
+                  <span>GSM Price</span>
+                  <span className="text-[10px] bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 font-extrabold px-2 py-0.5 rounded">Central GSM Rate</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Raw Material prices are automatically calculated as <strong className="text-indigo-700">GSM Price/kg × Weight (kg)</strong> from Central GSM Pricing.
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Raw Material price is shown directly according to the selected GSM from Central GSM Pricing.
                 </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-100 flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                   <div className="p-2.5 bg-indigo-600 text-white rounded-xl">
-                    <Calculator className="w-5 h-5" />
+                    <Tag className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-xs font-bold text-slate-700 block">Calculated Product Price:</span>
-                    <span className="text-xs text-slate-500">
-                      {formData.gsm} GSM (₹{currentGsmRate.toFixed(2)}/kg) × {weightNum > 0 ? `${weightNum} kg` : '0 kg'}
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200 block">Price ({formData.gsm} GSM):</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Based on {formData.gsm} GSM
                     </span>
                   </div>
                 </div>
 
                 <div className="text-right">
-                  {calculatedPricePreview ? (
-                    <span className="text-2xl font-black text-indigo-950">₹{calculatedPricePreview}</span>
+                  {currentGsmRate > 0 ? (
+                    <span className="text-2xl font-black text-indigo-950 dark:text-indigo-200">₹{currentGsmRate.toFixed(2)}</span>
                   ) : (
                     <span className="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">
-                      {currentGsmRate === 0 ? 'GSM price not configured' : 'Enter valid weight (>0 kg)'}
+                      GSM price not configured
                     </span>
                   )}
                 </div>

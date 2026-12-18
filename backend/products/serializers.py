@@ -103,6 +103,8 @@ class ProductSerializer(serializers.ModelSerializer):
         return None
 
     def get_weight_display(self, obj):
+        if obj.category and obj.category.category_type == 'RAW_MATERIAL':
+            return None
         if obj.weight is not None:
             w_str = f"{obj.weight:g}" if hasattr(obj.weight, '__format__') else str(obj.weight)
             return f"{w_str} kg"
@@ -117,10 +119,10 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def _compute_calculated_price(self, obj):
         if obj.category and obj.category.category_type == 'RAW_MATERIAL':
-            if obj.gsm and obj.weight and obj.weight > 0:
+            if obj.gsm:
                 rate = self._get_gsm_price_map().get(obj.gsm)
                 if rate is not None and rate > 0:
-                    return (Decimal(str(rate)) * Decimal(str(obj.weight))).quantize(Decimal('0.01'))
+                    return Decimal(str(rate)).quantize(Decimal('0.01'))
             return None
         return obj.base_price
 
@@ -178,16 +180,7 @@ class ProductSerializer(serializers.ModelSerializer):
     def validate(self, data):
         category = data.get('category') or getattr(self.instance, 'category', None)
         if category and category.category_type == 'RAW_MATERIAL':
-            weight_val = data.get('weight') if 'weight' in data else getattr(self.instance, 'weight', None)
-            if weight_val is None:
-                raise serializers.ValidationError({"weight": "Weight must be greater than 0 kg."})
-            try:
-                dec_w = Decimal(str(weight_val))
-                if dec_w <= Decimal('0'):
-                    raise serializers.ValidationError({"weight": "Weight must be greater than 0 kg."})
-            except Exception:
-                raise serializers.ValidationError({"weight": "Weight must be greater than 0 kg."})
-
+            data['weight'] = None
             gsm_val = data.get('gsm') if 'gsm' in data else getattr(self.instance, 'gsm', None)
             if not gsm_val:
                 raise serializers.ValidationError({"gsm": "Please select a GSM option for this raw material product."})

@@ -254,21 +254,21 @@ def order_list_create_api(request):
                     )
 
                 size_str = prod.size if prod else ""
-                weight_val = prod.weight if prod else None
+                weight_val = None
                 gsm_price_per_kg_val = None
 
                 if prod and prod.category and prod.category.category_type == 'RAW_MATERIAL':
-                    if gsm_val and weight_val:
+                    if gsm_val:
                         rate = gsm_price_map.get(gsm_val)
                         if rate is not None and rate > 0:
                             gsm_price_per_kg_val = rate
-                            unit_price = (Decimal(str(rate)) * Decimal(str(weight_val))).quantize(Decimal('0.01'))
+                            unit_price = Decimal(str(rate)).quantize(Decimal('0.01'))
                         else:
                             unit_price = Decimal('0.00')
                     else:
                         unit_price = Decimal('0.00')
-                    var_name_str = f"{gsm_val} GSM Roll" if gsm_val else "Raw Material Reel"
-                    unit_pack_str = f"{weight_val:g} kg" if weight_val else ""
+                    var_name_str = f"{gsm_val} GSM" if gsm_val else "Raw Material"
+                    unit_pack_str = ""
                 elif var:
                     if var.stock < item.quantity:
                         return Response(
